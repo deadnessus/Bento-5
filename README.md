@@ -22,7 +22,9 @@ Jogo 3D de fuga da polícia, numa avenida reta à beira-mar, à noite e com chuv
 Tudo pode ser ligado e desligado no menu **Gráficos**, com o jogo aparecendo atrás:
 
 - **Instanciamento**: milhares de peças do cenário (prédios, palmeiras, postes, muretas) e os carros são desenhados em poucas chamadas.
-- **Texturas PBR**: asfalto, calçada, parede, palmeira e areia com cor, relevo e aspereza; lataria com verniz.
+- **Texturas PBR**: asfalto, calçada, parede, palmeira e areia com cor e aspereza; lataria com verniz.
+- **Mapa de normais**: o relevo que pega a luz. Vem das texturas na rua e nos prédios; nos carros (frestas, grades, placa, pneus), na mureta, nos postes e nas folhas, o código desenha a altura e calcula o mapa.
+- **Mapa de sombras**: os postes mais próximos, o farol do jogador, o da viatura mais perto e o do helicóptero fazem sombra de verdade, também na névoa dos faróis. Leve, Média e Alta mudam o tamanho e quantos postes fazem sombra.
 - **Reflexo planar**: a rua molhada reflete o cenário de verdade.
 - **Brilho emissivo**: neon, faróis, lanternas e sirenes brilham (bloom).
 - **Luz volumétrica**: cones de luz dos postes, dos faróis e do helicóptero na névoa.
@@ -39,6 +41,7 @@ A qualidade **Automática** baixa ou sobe a nitidez conforme o aparelho. As sire
 | `src/main.js` | junta tudo: telas, câmera, luzes e o ciclo do jogo |
 | `src/render.js` | os passos do desenho e os efeitos |
 | `src/materiais.js` | a luz da rua e as texturas |
+| `src/sombras.js`, `src/luzes.js` | o mapa de sombras e as contas dos postes |
 | `src/mundo.js`, `src/carros.js`, `src/particulas.js` | cenário, carros, água, fumaça e faíscas |
 | `src/som.js`, `src/controles.js` | som feito pelo código, teclado e toque |
 

@@ -1,11 +1,12 @@
 // Materiais PBR e a iluminação da rua. As luzes não são as do three.js: a conta é feita aqui, dentro do shader,
 // para a rua ter postes "infinitos", faróis e sirenes sem pesar no celular.
 import * as THREE from 'three';
+import { POSTE, LUZ_POSTE } from './luzes.js';
 
 export const NPL = 6;    // luzes pontuais (sirenes, lanterna, nitro)
 export const NFAROL = 3; // feixes (farol do jogador, das viaturas) e o holofote do helicóptero
 export const NSOMBRA = 12;
-export const POSTE = { x: 7.3, y: 8.75, passo: 36 };
+export { POSTE, LUZ_POSTE };
 
 const v4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
 const v3 = (n) => Array.from({ length: n }, () => new THREE.Vector3());
@@ -20,7 +21,12 @@ export const U = {
   uSombra: { value: v4(NSOMBRA) }, uSombraT: { value: v3(NSOMBRA) },
   uRuido: { value: null },
   uPbr: { value: 1 },
-  uPerto: { value: new THREE.Vector4() },  // câmera do jogo: carro colado nela fica transparente
+  uNormal: { value: 1 },                         // liga o mapa de normais
+  uMapa: { value: null },                        // mapa de sombras: um quadro com uma casa por luz (postes e depois os feixes)
+  uMapaC: { value: new THREE.Vector4(1, 1, 0, 0) }, // colunas, linhas, quantos postes, amostras (0: sombra desligada)
+  uMapaP: { value: new THREE.Vector3(0.01, 0, 1) }, // tamanho de um ponto na casa, poste de referência e sentido do olhar
+  uFarolM: { value: Array.from({ length: NFAROL }, () => new THREE.Matrix4()) }, uFarolN: { value: Array.from({ length: NFAROL }, () => new THREE.Vector2(0.5, 90)) },
+  uPerto: { value: new THREE.Vector4(0, 0, 0, 0) },  // câmera do jogo: carro colado nela fica transparente
   uReflexo: { value: null }, uReflexoM: { value: new THREE.Matrix4() }, uReflexoLiga: { value: 1 }, uReflexoMip: { value: 5 },
 };
 
@@ -30,19 +36,67 @@ float h21(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); r
 vec3 h23(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); p3+=dot(p3,p3.yxz+33.33); return fract((p3.xxy+p3.yzz)*p3.zyx); }
 `;
 
+// Lê o mapa de sombras. 1: a luz chega; 0: tem alguma coisa na frente. Vale para a rua, os carros, as fachadas e a névoa.
+export const GLSL_SOMBRA = /* glsl */`
+uniform highp sampler2DShadow uMapa; uniform vec4 uMapaC; uniform vec3 uMapaP; uniform mat4 uFarolM[${NFAROL}]; uniform vec2 uFarolN[${NFAROL}];
+float casaDoMapa(int t, vec2 uv, float z, float n){
+  int c=int(uMapaC.x+.5); vec2 g=vec2(float(t%c),float(t/c)); float p=uMapaP.x; uv=clamp(uv,vec2(p*2.),vec2(1.-p*2.));
+  #define LE(ox,oy) texture(uMapa, vec3((g+uv+vec2(ox,oy)*p)/uMapaC.xy, z))
+  if (n<1.5) return LE(0.,0.);
+  if (n<3.) return (LE(.7,.5)+LE(-.7,-.5))*.5;
+  return (LE(1.1,.45)+LE(-.45,1.1)+LE(-1.1,-.45)+LE(.45,-1.1))*.25;
+}
+// q: do poste até o ponto; m: número do poste, que também diz a casa dele (um a cada ${POSTE.passo / 2} m)
+float sombraPoste(vec3 q, float m, float n){
+  float h=-q.y-.06; if (h<${LUZ_POSTE.perto + 0.05}) return 1.;
+  float d=uMapaP.y-uMapaP.z*m; if (d<0. || d>=uMapaC.z) return 1.; int t=int(mod(m,uMapaC.z)+.5);
+  vec2 u=vec2(q.x,-q.z)/(h*${LUZ_POSTE.tan.toFixed(1)}); float e=max(abs(u.x),abs(u.y)); if (e>.98) return 1.;
+  float z=${(LUZ_POSTE.longe / (LUZ_POSTE.longe - LUZ_POSTE.perto)).toFixed(6)}*(1.-${LUZ_POSTE.perto.toFixed(3)}/h);
+  return mix(1., casaDoMapa(t,u*.5+.5,z,n), clamp(uMapaC.z-d,0.,1.)*smoothstep(.98,.84,e));
+}
+float sombraFarol(int i, vec3 p, float n){
+  vec4 c=uFarolM[i]*vec4(p,1.); float a=uFarolN[i].x, b=uFarolN[i].y, w=c.w*.998-.05; if (w<=a || w>=b) return 1.;
+  vec2 u=c.xy/c.w; if (max(abs(u.x),abs(u.y))>.99) return 1.;
+  return casaDoMapa(int(uMapaC.z+.5)+i, u*.5+.5, b/(b-a)*(1.-a/w), n);
+}
+`;
+
+// Relevo de um mapa de normais (n = xy do mapa, de -1 a 1) numa superfície com coordenadas uv, sem precisar de tangentes na malha.
+const GLSL_RELEVO = /* glsl */`
+vec3 relevo(vec3 N, vec3 P, vec2 uv, vec2 n){
+  vec3 px=dFdx(P), py=dFdy(P); vec2 ux=dFdx(uv), uy=dFdy(uv); vec3 a=cross(py,N), b=cross(N,px);
+  vec3 T=a*ux.x+b*uy.x, B=a*ux.y+b*uy.y; float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20)); return normalize(N+(T*n.x+B*n.y)*k*uNormal);
+}
+`;
+
+/** Faz um mapa de normais a partir de um desenho de alturas (claro = alto, escuro = fundo). */
+export function mapaDeNormais(canvas, forca = 2) {
+  const w = canvas.width, h = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, w, h).data, o = new Uint8Array(w * h * 4), k = forca / 255;
+  for (let y = 0; y < h; y++) {
+    const c = y * w, a = (y ? y - 1 : 0) * w, b = (y < h - 1 ? y + 1 : y) * w;
+    for (let x = 0; x < w; x++) {
+      const e = x ? x - 1 : 0, f = x < w - 1 ? x + 1 : x, nx = (d[(c + e) * 4] - d[(c + f) * 4]) * k, ny = (d[(b + x) * 4] - d[(a + x) * 4]) * k, l = 1 / Math.sqrt(nx * nx + ny * ny + 1), i = ((h - 1 - y) * w + x) * 4;
+      o[i] = 127.5 + nx * l * 127.5; o[i + 1] = 127.5 + ny * l * 127.5; o[i + 2] = 127.5 + l * 127.5; o[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(o, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+
 const PARS = /* glsl */`
-uniform float uTempo, uPbr;
+uniform float uTempo, uPbr, uNormal;
 uniform vec3 uPoste;
 uniform vec4 uPL[${NPL}]; uniform vec3 uPLc[${NPL}];
 uniform vec4 uFarol[${NFAROL}]; uniform vec4 uFarolD[${NFAROL}]; uniform vec3 uFarolC[${NFAROL}];
 uniform sampler2D uRuido;
 varying vec3 vMundo;
 ${GLSL_UTIL}
+${GLSL_SOMBRA}
+${GLSL_RELEVO}
 `;
 
 const LUZES = /* glsl */`
 {
-  IncidentLight lz; lz.visible = true;
+  IncidentLight lz; lz.visible = true; float nS = uMapaC.w; vec3 pS = vMundo + inverseTransformDirection(nonPerturbedNormal, viewMatrix)*.05;
   #define ACENDE(LV, COR) { lz.direction = normalize((viewMatrix*vec4(LV,0.)).xyz); lz.color = COR; RE_Direct(lz, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
   for (int l=0; l<2; l++) {
     float lado = l==0 ? 1. : -1., desl = l==0 ? 0. : ${(POSTE.passo / 2).toFixed(1)};
@@ -50,8 +104,11 @@ const LUZES = /* glsl */`
     for (int i=0; i<2; i++) {
       vec3 L = vec3(lado*${POSTE.x}, ${POSTE.y}, desl + ${POSTE.passo.toFixed(1)}*(k+float(i))) - vMundo;
       float d2 = dot(L,L); vec3 D = L*inversesqrt(d2);
-      float a = smoothstep(.22,.72,D.y+.05*lado*D.x*0.) ;
-      if (a>0.) ACENDE(D, uPoste*(a*sombraRua*620./(d2+4.)))
+      float a = smoothstep(.30,.92,D.y); // mais forte embaixo do poste, para a sombra ficar definida
+      if (a>0.) {
+        if (nS>.5) a *= sombraPoste(pS-L-vMundo, 2.*(k+float(i))+float(l), nS);
+        ACENDE(D, uPoste*(a*sombraRua*860./(d2+4.)))
+      }
     }
   }
   for (int i=0; i<${NPL}; i++) {
@@ -62,7 +119,7 @@ const LUZES = /* glsl */`
     vec3 L = uFarol[i].xyz - vMundo; float d2 = dot(L,L);
     vec3 D = L*inversesqrt(d2); float c = dot(-D, uFarolD[i].xyz), b = uFarolD[i].w;
     float a = smoothstep(b, mix(b,1.,.65), c);
-    if (a>0.) ACENDE(D, uFarolC[i]*(a*a*uFarol[i].w/(d2+3.)))
+    if (a>0.) { a *= a; if (nS>.5) a *= sombraFarol(i, pS, nS); ACENDE(D, uFarolC[i]*(a*uFarol[i].w/(d2+3.))) }
   }
 }
 #include <lights_fragment_end>
@@ -85,7 +142,7 @@ export function iluminar(mat, t = {}) {
         ${t.vFim || ''}`);
     let f = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}\n${t.fPars || ''}`)
-      .replace('#include <map_fragment>', `float sombraRua = 1.; vec3 nLocal = vec3(0.); float rug_ = roughness, met_ = metalness;\n#include <map_fragment>\n${t.fCor || ''}`)
+      .replace('#include <map_fragment>', `float sombraRua = 1.; vec3 nLocal = vec3(0.); float rug_ = roughness, met_ = metalness;\n#include <map_fragment>\n${t.fCor || ''}\nnLocal *= uNormal;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = rug_;`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = met_;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${t.fNormal || ''}`)

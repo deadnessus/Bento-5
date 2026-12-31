@@ -1,7 +1,7 @@
 // Fábrica de carros: a lataria é gerada aqui por seções (como as costelas de um barco), com caixas de roda recortadas,
 // e a pintura (vidros, portas, faixas, placa) é desenhada num canvas e projetada nos lados, em cima, na frente e atrás.
 import * as THREE from 'three';
-import { iluminar } from './materiais.js';
+import { iluminar, mapaDeNormais } from './materiais.js';
 
 // ---------- medidas (metros). Frente do carro = -z ----------
 // lataria: z, fundo, largura embaixo, largura no meio, largura no ombro, altura do meio, altura do ombro, altura do capô/porta-malas
@@ -344,12 +344,37 @@ export function geometriaRoda(simples = false) {
   return m.geometria();
 }
 
+/** Forma bem simples de cada carro (umas 400 faces), só para desenhar o mapa de sombras. */
+export function geometriaSombra(nome) {
+  const P = [], I = [], md = MODELOS[nome];
+  const casco = (S) => { // anéis de pontos fechados, com tampa nas pontas
+    const b = P.length / 3, n = S[0].length, i0 = I.length; for (const s of S) for (const p of s) P.push(...p);
+    const f = (i, j, k) => I.push(b + i, b + j, b + k);
+    for (let a = 0; a < S.length - 1; a++) for (let k = 0; k < n; k++) { const q = (k + 1) % n; f(a * n + k, a * n + q, (a + 1) * n + q); f(a * n + k, (a + 1) * n + q, (a + 1) * n + k); }
+    const u = (S.length - 1) * n; for (let k = 1; k < n - 1; k++) { f(0, k + 1, k); f(u, u + k, u + k + 1); }
+    let v = 0; for (let i = i0; i < I.length; i += 3) { const [A, B, D] = [I[i], I[i + 1], I[i + 2]].map((q) => P.slice(q * 3, q * 3 + 3)); v += A[0] * (B[1] * D[2] - B[2] * D[1]) + A[1] * (B[2] * D[0] - B[0] * D[2]) + A[2] * (B[0] * D[1] - B[1] * D[0]); }
+    if (v < 0) for (let i = i0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } // faces sempre viradas para fora
+  };
+  const bloco = (w, h, d, x, y, z) => casco([-d / 2, d / 2].map((e) => [[w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2, -h / 2]].map(([a, b]) => [x + a, y + b, z + e])));
+  const roda = (x, r, z, l) => casco([-l / 2, l / 2].map((e) => Array.from({ length: 10 }, (_, k) => { const a = -(k / 10) * Math.PI * 2; return [z + Math.cos(a) * r, r + Math.sin(a) * r, x + e]; })).map((s) => s.map(([a, y, b]) => [b, y, a])));
+  if (md) {
+    casco(md.corpo.map(([z, yb, w1, w2, w3, ym, ys, yd]) => [[w1, yb], [w2, ym], [w3, ys], [0, yd], [-w3, ys], [-w2, ym], [-w1, yb]].map(([x, y]) => [x * 0.985, y - 0.01, z])));
+    casco(md.cabine.map(([z, wb, wr, yb, yr]) => [[wb, yb - 0.1], [wb, yb], [wr, yr - 0.02], [-wr, yr - 0.02], [-wb, yb], [-wb, yb - 0.1]].map(([x, y]) => [x * 0.985, y - 0.01, z])));
+    md.eixos.forEach((z, e) => { for (const l of [1, -1]) roda(l * md.bitola[e], md.roda[e], z, 0.24); });
+    if (nome === 'esporte') { bloco(1.72, 0.035, 0.26, 0, 1.165, 2.1); for (const l of [1, -1]) bloco(0.025, 0.2, 0.16, l * 0.52, 1.04, 2.02); }
+    if (nome === 'policia') bloco(1.12, 0.1, 0.25, 0, 1.52, 0.3);
+  } else if (nome === 'onibus') { bloco(2.46, 2.7, 11.9, 0, 1.75, 0); for (const z of [-3.6, 3.4]) for (const l of [1, -1]) roda(l * 1.08, 0.48, z, 0.3); } else { bloco(2.36, 2.56, 6.24, 0, 2.2, 1.2); bloco(2.24, 2.0, 1.84, 0, 1.6, -3.35); bloco(2, 0.3, 8.4, 0, 0.7, 0.1); for (const z of [-3.1, 2.3, 3.3]) for (const l of [1, -1]) roda(l * 1.02, 0.48, z, 0.3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
+
 // ---------- pintura ----------
 class Pincel {
   constructor(tam, proj) {
     this.S = tam; this.proj = proj;
     this.c = Object.assign(document.createElement('canvas'), { width: tam, height: tam }); this.m = Object.assign(document.createElement('canvas'), { width: tam, height: tam });
     this.gc = this.c.getContext('2d'); this.gm = this.m.getContext('2d');
+    // desenho de alturas (claro = alto, escuro = fundo): vira o mapa de normais da lataria, com frestas, grades e placa
+    this.h = Object.assign(document.createElement('canvas'), { width: tam / 2, height: tam / 2 }); this.gh = this.h.getContext('2d', { willReadFrequently: true }); this.gh.fillStyle = '#808080'; this.gh.fillRect(0, 0, tam, tam); this.gh.scale(0.5, 0.5);
     this.gc.fillStyle = '#000'; this.gc.fillRect(0, 0, tam, tam); /* preto onde é a cor do carro: o shader soma a tinta */ this.gm.fillStyle = Pincel.mat(0.42, 0.35, 1); this.gm.fillRect(0, 0, tam, tam);
   }
   static mat(rug, metal, pintura) { return `rgb(${rug * 255 | 0},${metal * 255 | 0},${pintura * 255 | 0})`; }
@@ -358,33 +383,43 @@ class Pincel {
     return [uv[0] * this.S, (1 - uv[1]) * this.S];
   }
   escala(face) { return (face === 'frente' || face === 'tras' ? this.proj.Ef : this.proj.E) * this.S; }
-  forma(face, pts, cor, mat, raio = 0) {
+  forma(face, pts, cor, mat, raio = 0, alto = RELEVO[mat]) {
     for (const f of face === 'lados' ? ['dir', 'esq'] : face === 'ladosX' ? ['topo', 'topo-'] : [face]) {
       const q = f === 'topo-' ? pts.map(([a, b]) => this.px('topo', a, -b)) : pts.map(([a, b]) => this.px(f, a, b));
-      for (const [g, st] of [[this.gc, cor], [this.gm, mat]]) {
+      for (const [g, st] of [[this.gc, cor], [this.gm, mat], [this.gh, alto]]) {
         if (!st) continue; g.fillStyle = st; g.beginPath();
         if (raio) { const n = q.length, r = raio * this.escala(f === 'topo-' ? 'topo' : f); const md = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; g.moveTo(...md(q[n - 1], q[0])); for (let i = 0; i < n; i++) g.arcTo(...q[i], ...md(q[i], q[(i + 1) % n]), r); } else q.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
         g.closePath(); g.fill();
+        if (g === this.gh && mat === FOSCO[1]) { // grade: lâminas
+          const e = this.escala(f === 'topo-' ? 'topo' : f), xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), a = Math.min(...xs), b = Math.max(...xs), topo = f.startsWith('topo'), c = topo ? a : Math.min(...ys), d = topo ? b : Math.max(...ys), t = Math.max(6, 0.034 * e);
+          g.save(); g.clip(); for (let k = c + t / 2; k < d; k += t) { g.fillStyle = '#7c7c7c'; if (topo) g.fillRect(k, Math.min(...ys), t * 0.46, Math.max(...ys) - Math.min(...ys)); else g.fillRect(a, k, b - a, t * 0.46); } g.restore();
+        }
       }
     }
   }
-  linha(face, pts, larg, cor = 'rgba(0,0,0,.85)', mat = Pincel.mat(0.8, 0, 0)) {
+  risco(face, pts, larg, lado = -1) { // só no relevo: sulco (-1) ou friso (1)
+    const g = this.gh; for (const f of face === 'lados' ? ['dir', 'esq'] : [face]) for (const [k, t] of [[3.4, 0.3], [2.2, 0.62], [1.1, 0.95]]) { const v = Math.round(128 + lado * 74 * t); g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = Math.max(k * 3.2, larg * k * this.escala(f)); g.lineJoin = 'round'; g.beginPath(); pts.forEach(([a, b], i) => { const p = this.px(f, a, b); i ? g.lineTo(...p) : g.moveTo(...p); }); g.stroke(); } // borda suave: não pisca de longe
+  }
+  linha(face, pts, larg, cor = 'rgba(0,0,0,.85)', mat = FRESTA) {
     for (const f of face === 'lados' ? ['dir', 'esq'] : [face]) for (const [g, st] of [[this.gc, cor], [this.gm, mat]]) {
       g.strokeStyle = st; g.lineWidth = Math.max(1, larg * this.escala(f)); g.lineJoin = 'round'; g.beginPath(); pts.forEach(([a, b], i) => { const p = this.px(f, a, b); i ? g.lineTo(...p) : g.moveTo(...p); }); g.stroke();
     }
+    this.risco(face, pts, larg, mat === FRESTA ? -1 : 1);
   }
-  texto(face, a, b, alt, txt, cor, mat, peso = 900, giro = 0) {
-    for (const f of face === 'lados' ? ['dir', 'esq'] : [face]) for (const [g, st] of [[this.gc, cor], [this.gm, mat]]) {
-      const [x, y] = this.px(f, a, b); g.save(); g.translate(x, y); g.rotate(giro); g.font = `${peso} ${alt * this.escala(f) * 1.38}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = st; g.fillText(txt, 0, alt * this.escala(f) * 0.08); g.restore();
+  texto(face, a, b, alt, txt, cor, mat, peso = 900, giro = 0, alto = null) {
+    for (const f of face === 'lados' ? ['dir', 'esq'] : [face]) for (const [g, st] of [[this.gc, cor], [this.gm, mat], [this.gh, alto]]) {
+      if (!st) continue; const [x, y] = this.px(f, a, b); g.save(); g.translate(x, y); g.rotate(giro); g.font = `${peso} ${alt * this.escala(f) * 1.38}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = st; g.fillText(txt, 0, alt * this.escala(f) * 0.08); g.restore();
     }
   }
   texturas() {
     const a = new THREE.CanvasTexture(this.c), b = new THREE.CanvasTexture(this.m); a.colorSpace = THREE.SRGBColorSpace;
     for (const t of [a, b]) { t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; }
-    return [a, b];
+    return [a, b, mapaDeNormais(this.h, 2.6)];
   }
 }
+const FRESTA = Pincel.mat(0.8, 0, 0);
 const VIDRO = [`#04060a`, Pincel.mat(0.03, 0.0, 0)], PRETO = ['#08080a', Pincel.mat(0.45, 0, 0)], FOSCO = ['#0b0b0d', Pincel.mat(0.7, 0, 0)];
+const RELEVO = { [VIDRO[1]]: '#5c5c5c', [PRETO[1]]: '#6c6c6c', [FOSCO[1]]: '#3c3c3c' }; // vidro, moldura e grade ficam para dentro
 
 function vidros(p, md, sup) {
   const { K } = sup, ye = (z) => K[3](z) - Math.min(0.055, (K[3](z) - K[2](z)) * 0.35 + 0.008), yb = K[2];
@@ -402,7 +437,7 @@ function portas(p, md, sup, duas) {
   const { C, K } = sup, ys = C[5], fr = duas ? [[-0.62, 0.66]] : [[-0.80, 0.22], [0.22, 1.08]];
   for (const [a, b] of fr) {
     p.linha('lados', [[a + 0.06, ys(a) + 0.02], [a, 0.62], [a + 0.03, 0.27], [b - 0.02, 0.27], [b + (duas ? 0.05 : 0), 0.62], [b, ys(b) + 0.02]], 0.007);
-    p.forma('lados', [[b - 0.24, ys(b) - 0.115], [b - 0.07, ys(b) - 0.115], [b - 0.07, ys(b) - 0.09], [b - 0.24, ys(b) - 0.09]], '#1a1a1c', Pincel.mat(0.3, 0.6, 0), 0.01);
+    p.forma('lados', [[b - 0.24, ys(b) - 0.115], [b - 0.07, ys(b) - 0.115], [b - 0.07, ys(b) - 0.09], [b - 0.24, ys(b) - 0.09]], '#1a1a1c', Pincel.mat(0.3, 0.6, 0), 0.01, '#c4c4c4');
   }
   const zc = md.cabine[0][0], w = (z) => C[3](z) - 0.13; // capô e porta-malas
   p.linha('topo', [[zc + 0.02, w(zc)], [-1.5, w(-1.5) - 0.02], [md.corpo[2][0], w(-2) - 0.08], [md.corpo[2][0], -(w(-2) - 0.08)], [-1.5, -(w(-1.5) - 0.02)], [zc + 0.02, -w(zc)]], 0.007);
@@ -410,7 +445,7 @@ function portas(p, md, sup, duas) {
   p.linha('topo', [[zt - 0.25, 0.80], [zt + 0.1, 0.70], [2.18, 0.68]], 0.007); p.linha('topo', [[zt - 0.25, -0.80], [zt + 0.1, -0.70], [2.18, -0.68]], 0.007);
 }
 
-const placa = (p, y, txt) => { p.forma('tras', [[-0.21, y - 0.07], [0.21, y - 0.07], [0.21, y + 0.07], [-0.21, y + 0.07]], '#e9ebee', Pincel.mat(0.4, 0, 0), 0.012); p.forma('tras', [[-0.21, y + 0.042], [0.21, y + 0.042], [0.21, y + 0.07], [-0.21, y + 0.07]], '#1b3fa8', null); p.texto('tras', 0, y - 0.014, 0.054, txt, '#111318', Pincel.mat(0.5, 0, 0), 800); };
+const placa = (p, y, txt) => { p.forma('tras', [[-0.21, y - 0.07], [0.21, y - 0.07], [0.21, y + 0.07], [-0.21, y + 0.07]], '#e9ebee', Pincel.mat(0.4, 0, 0), 0.012, '#a4a4a4'); p.forma('tras', [[-0.21, y + 0.042], [0.21, y + 0.042], [0.21, y + 0.07], [-0.21, y + 0.07]], '#1b3fa8', null); p.texto('tras', 0, y - 0.014, 0.054, txt, '#111318', Pincel.mat(0.5, 0, 0), 800, 0, '#e0e0e0'); };
 
 function pinturaEsporte(p, md, sup) {
   portas(p, md, sup, true); vidros(p, md, sup);
@@ -425,7 +460,7 @@ function pinturaEsporte(p, md, sup) {
   // traseira: painel preto entre as lanternas, placa e difusor
   p.forma('tras', [[-1.0, 0.69], [1.0, 0.69], [1.0, 0.845], [-1.0, 0.845]], ...PRETO); p.forma('lados', [[2.08, 0.69], [2.4, 0.69], [2.4, 0.845], [2.12, 0.83]], ...PRETO);
   p.forma('tras', [[-0.86, 0.15], [0.86, 0.15], [0.80, 0.42], [0.42, 0.485], [-0.42, 0.485], [-0.80, 0.42]], ...FOSCO, 0.03);
-  p.texto('tras', 0, 0.735, 0.05, 'R E T A   F I N A L', '#c9ccd2', Pincel.mat(0.25, 1, 0), 800); placa(p, 0.585, 'RTA-2F26');
+  p.texto('tras', 0, 0.735, 0.05, 'R E T A   F I N A L', '#c9ccd2', Pincel.mat(0.25, 1, 0), 800, 0, '#d0d0d0'); placa(p, 0.585, 'RTA-2F26');
 }
 
 function pinturaPolicia(p, md, sup) {
@@ -467,6 +502,7 @@ function onibus() {
   p.forma('lados', [[-6.2, 0.3], [6.2, 0.3], [6.2, 1.0], [-6.2, 1.25]], '#f4b400', Pincel.mat(0.4, 0.1, 0)); p.forma('lados', [[-6.2, 1.25], [6.2, 1.0], [6.2, 1.12], [-6.2, 1.4]], '#1565c0', Pincel.mat(0.4, 0.1, 0));
   p.forma('lados', [[-5.8, 1.55], [5.7, 1.55], [5.7, 2.62], [-5.8, 2.62]], ...VIDRO, 0.08);
   p.forma('tras', [[-1.05, 1.75], [1.05, 1.75], [1.05, 2.6], [-1.05, 2.6]], ...VIDRO, 0.08); p.forma('tras', [[-1.2, 0.3], [1.2, 0.3], [1.2, 1.25], [-1.2, 1.25]], '#f4b400', Pincel.mat(0.4, 0.1, 0)); p.forma('tras', [[-0.8, 0.6], [0.8, 0.6], [0.8, 1.1], [-0.8, 1.1]], ...FOSCO);
+  for (let z = -5.8; z < 6; z += 1.45) p.risco('lados', [[z, 0.42], [z, 1.42]], 0.012); p.risco('lados', [[-6, 1.46], [6, 1.46]], 0.02, 1); // emendas da chapa
   p.texto('tras', 0, 1.5, 0.15, 'LINHA 12 · RETA', '#0d2b5c', Pincel.mat(0.4, 0, 0)); p.texto('lados', 1.2, 0.72, 0.42, 'EXPRESSO ORLA', '#0d2b5c', Pincel.mat(0.4, 0, 0));
   p.forma('frente', [[-1.1, 1.3], [1.1, 1.3], [1.1, 2.55], [-1.1, 2.55]], ...VIDRO, 0.08);
   for (let i = 0; i < 9; i++) for (const l of [1, -1]) { const g = new THREE.PlaneGeometry(1.08, 0.86); g.rotateY(l * Math.PI / 2); m.por(g, i % 4 === 2 ? [0.75, 0.85, 1] : [1, 0.86, 0.62], [0, 0, 0.1, BRILHO.desenho], M4(l * 1.256, 2.1, -5.0 + i * 1.24)); }
@@ -480,6 +516,7 @@ function caminhao() {
   blocao(m, proj, 2.4, 2.6, 6.3, 0.05, 0, 2.2, 1.2); blocao(m, proj, 2.3, 2.1, 1.9, 0.2, 0, 1.6, -3.35);
   m.por(caixa(2.0, 0.3, 8.4, 0.03), [0.02, 0.02, 0.02], [0, 0.2, 0.6, 0], M4(0, 0.7, 0.1));
   p.forma('lados', [[-1.9, 0.9], [4.4, 0.9], [4.4, 3.5], [-1.9, 3.5]], '#dfe3e8', Pincel.mat(0.5, 0.1, 0)); p.forma('tras', [[-1.25, 0.8], [1.25, 0.8], [1.25, 3.55], [-1.25, 3.55]], '#d3d7dc', Pincel.mat(0.5, 0.2, 0));
+  for (let z = -1.75; z < 4.4; z += 0.26) p.risco('lados', [[z, 0.95], [z, 3.45]], 0.07, 1); // chapa ondulada do baú
   p.linha('tras', [[0, 0.9], [0, 3.5]], 0.03); for (const x of [-0.55, 0.55]) p.linha('tras', [[x, 0.9], [x, 3.5]], 0.025, '#8b9097', Pincel.mat(0.3, 1, 0));
   p.texto('tras', 0, 2.6, 0.34, 'FRUTAS', '#c22d1f', Pincel.mat(0.5, 0, 0)); p.texto('tras', 0, 2.15, 0.2, 'DA SERRA', '#1c6b3a', Pincel.mat(0.5, 0, 0)); p.texto('lados', 1.25, 2.35, 0.44, 'FRUTAS DA SERRA', '#c22d1f', Pincel.mat(0.5, 0, 0));
   for (let k = 0; k < 8; k++) p.forma('tras', [[-1.2 + k * 0.3, 0.92], [-1.05 + k * 0.3, 0.92], [-1.05 + k * 0.3, 1.0], [-1.2 + k * 0.3, 1.0]], '#d3151a', null);
@@ -499,13 +536,14 @@ function rodasFixas(m, eixos, x, larg) {
 const TRECHO = {
   vPars: 'attribute vec3 aCor; attribute vec4 aMat; attribute vec3 iCor; attribute vec4 iLuz; varying vec3 vCor, vTinta; varying vec4 vMat, vLuz; varying vec2 vUvC;',
   vCorpo: 'vCor=aCor; vMat=aMat; vTinta=iCor; vLuz=iLuz; vUvC=uv;',
-  fPars: 'uniform vec4 uPerto; uniform sampler2D tCor, tMat; varying vec3 vCor, vTinta; varying vec4 vMat, vLuz; varying vec2 vUvC;',
+  fPars: 'uniform vec4 uPerto; uniform sampler2D tCor, tMat, tNor; varying vec3 vCor, vTinta; varying vec4 vMat, vLuz; varying vec2 vUvC;',
   fCor: `
     if (uPerto.w>.5) { float dp=distance(vMundo,uPerto.xyz); if (dp<3.7 && (dp-1.9)/1.8<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard; }
     float pint = 0.;
     if (vMat.x < -.5) { vec3 c = texture2D(tCor, vUvC).rgb, q = texture2D(tMat, vUvC).rgb; pint = q.b; diffuseColor.rgb = c + vTinta*pint; rug_ = q.r; met_ = q.g; }
     else { pint = vMat.x; diffuseColor.rgb = vCor*mix(vec3(1.), vTinta, pint); rug_ = vMat.z; met_ = vMat.y; }
     if (uPbr < .5) { rug_ = .8; met_ = 0.; }`,
+  fNormal: 'if (vMat.x<-.5) { normal = relevo(normal, -vViewPosition, vUvC, (texture2D(tNor, vUvC, .4).xy*2.-1.)*(1.-.8*smoothstep(1.6,4.5,length(fwidth(vUvC))*1024.))); nonPerturbedNormal = normal; }',
   fBrilho: `
     int tp = int(vMat.w+.5);
     if (tp==1) totalEmissiveRadiance += vCor*(2.2 + 11.*vLuz.x);
@@ -521,7 +559,10 @@ const TRECHO = {
 export function materialCarro(texturas, verniz) {
   const mat = verniz ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.045 }) : new THREE.MeshStandardMaterial();
   mat.envMapIntensity = 1.15;
-  const un = { tCor: { value: texturas?.[0] || null }, tMat: { value: texturas?.[1] || null } };
+  const un = { tCor: { value: texturas?.[0] || null }, tMat: { value: texturas?.[1] || null }, tNor: { value: texturas?.[2] || null } };
+  if (!texturas) return iluminar(mat, { ...TRECHO, uniforms: un, chave: 'roda', vPars: `${TRECHO.vPars} varying vec3 vRoda, vEixo;`, vCorpo: `${TRECHO.vCorpo} vRoda=position; vEixo=mat3(instanceMatrix)*vec3(1.,0.,0.);`, fPars: `${TRECHO.fPars} varying vec3 vRoda, vEixo;`,
+    fNormal: `{ float ra=length(vRoda.yz), fx=fwidth(vRoda.x); vec3 ex=normalize((viewMatrix*vec4(vEixo,0.)).xyz); // sulcos do pneu
+      if (ra>.975) { float s=sin(vRoda.x*29.); normal=normalize(normal+ex*s*abs(s)*1.5*uNormal*(1.-smoothstep(.03,.10,fx))); diffuseColor.rgb*=1.-.75*uNormal*smoothstep(.55,.95,-cos(vRoda.x*29.)); } }` });
   return iluminar(mat, { ...TRECHO, uniforms: un, fMat: verniz ? 'material.clearcoat *= uPbr*pint;' : '', chave: verniz ? 'carro-verniz' : 'carro' });
 }
 

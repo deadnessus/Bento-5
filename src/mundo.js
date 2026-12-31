@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PISTA } from './config.js';
 import { sorteador } from './jogo.js';
-import { U, iluminar, POSTE, NSOMBRA } from './materiais.js';
+import { U, iluminar, mapaDeNormais, POSTE, NSOMBRA } from './materiais.js';
 import { Malha, caixa } from './carros.js';
 
 const C = PISTA.trecho, NT = 7; // trechos à vista: 1 atrás e 6 na frente
@@ -25,7 +25,7 @@ function materialRua(T) {
       float perto = 1.-smoothstep(30.,120.,length(vViewPosition));
       // remendos e trilhas de pneu
       float trilha = exp(-pow((abs(mod(q.x+7.,3.5)-1.75)-.78)/.34,2.));
-      asf *= .62*mix(1.,.80,trilha)*(.82+.36*ru.g);
+      asf *= 2.6*mix(1.,.84,trilha)*(.82+.36*ru.g);
       // água: poças nos lugares baixos e película molhada no resto
       float baixo = ru.r*.62+ru2.g*.38 + .10*smoothstep(5.6,8.3,abs(q.x));
       poca_ = smoothstep(.545,.60,baixo); agua_ = mix(.62,1.,smoothstep(.36,.55,baixo));
@@ -37,10 +37,10 @@ function materialRua(T) {
       vec3 tinta = vec3(.62,.62,.58); tr = clamp(tr*mix(.55,1.,gasto),0.,1.);
       diffuseColor.rgb = mix(asf, tinta, tr);
       rug_ = mix(clamp(rel.b*1.05,.3,1.), .55, tr*.6);
-      diffuseColor.rgb *= mix(1.,.56,agua_*(1.-tr*.5)); // molhado fica mais escuro
+      diffuseColor.rgb *= mix(1.,mix(.74,.40,poca_),agua_*(1.-tr*.6)); // molhado fica mais escuro; na poça, mais ainda
       rug_ = mix(rug_, mix(rug_*.52,.05,poca_), agua_);
-      nLocal = vec3((rel.xy*2.-1.)*mix(1.,.05,poca_)*perto*1.1, 0.);
-      if (uPbr<.5) { diffuseColor.rgb = mix(vec3(.05),tinta,tr); rug_=.9; nLocal=vec3(0.); }
+      nLocal = vec3((rel.xy*2.-1.)*mix(1.,.05,poca_)*perto*1.4, 0.);
+      if (uPbr<.5) { diffuseColor.rgb = mix(vec3(.05),tinta,tr); rug_=.9; }
       // sombra de contato embaixo dos carros
       for (int i=0;i<${NSOMBRA};i++) { vec4 s=uSombra[i]; if (uSombraT[i].z<=0.) continue; vec2 d=q-s.xy; d=vec2(d.x*s.w-d.y*s.z, d.x*s.z+d.y*s.w); vec2 b=abs(d)-uSombraT[i].xy; float k=length(max(b,0.))+min(max(b.x,b.y),0.); sombraRua *= mix(1.,smoothstep(-.35,.55,k),.93*uSombraT[i].z); }
       diffuseColor.rgb *= mix(.35,1.,sombraRua);`,
@@ -71,7 +71,7 @@ function materialCalcada(T) {
       float on = sin((vMundo.x + .55*sin(vMundo.z*6.28318/6.))*6.28318/1.5); float w = fwidth(vMundo.x)*4.+fwidth(vMundo.z)*2.4; float preto = mix(smoothstep(-w,w,on),.5,smoothstep(.8,2.5,w));
       float lisa = step(abs(vMundo.x),8.95);
       cc = pow(cc,vec3(.8)); diffuseColor.rgb = cc*mix(mix(1.15,.16,preto),.62,lisa)*(.75+.4*ru); rug_ = rel.b*mix(.8,.42,smoothstep(.45,.6,ru)); nLocal = vec3(rel.xy*2.-1.,0.)*(1.-smoothstep(15.,60.,length(vViewPosition)));
-      if (uPbr<.5) { rug_=.9; nLocal=vec3(0.); diffuseColor.rgb=vec3(.4*mix(1.15,.16,preto)); }`,
+      if (uPbr<.5) { rug_=.9; diffuseColor.rgb=vec3(.4*mix(1.15,.16,preto)); }`,
     fNormal: 'if (vMundo.y>.15) normal = normalize(normal + (viewMatrix*vec4(nLocal.x,0.,-nLocal.y,0.)).xyz*.9);',
   });
 }
@@ -103,8 +103,8 @@ function materialPredio(T) {
       luz_ = vec3(0.); vec3 an = abs(vNo); T_ = an.x>.5?vec3(0.,0.,1.):vec3(1.,0.,0.); B_ = vec3(0.,1.,0.);
       float larg = an.x>.5?vDim.z:vDim.x, f = (an.x>.5?vLoc.z:vLoc.x)+larg*.5, y = vLoc.y;
       vec2 uw = vec2(f,y)/3.; vec3 par = texture2D(tCor,uw).rgb*corParede(vSem.x)*1.05; vec3 rel = texture2D(tRel,uw).rgb; float suj = texture2D(uRuido, vec2(f,y*.35)/26.+vSem.x).r;
-      par *= .62+.5*suj; diffuseColor.rgb = par; rug_ = clamp(rel.b,.35,1.); nLocal = vec3(rel.xy*2.-1.,0.)*.8;
-      if (uPbr<.5) { rug_=.9; nLocal=vec3(0.); diffuseColor.rgb=corParede(vSem.x)*.7; }
+      par *= .62+.5*suj; diffuseColor.rgb = par; rug_ = clamp(rel.b,.35,1.); nLocal = vec3(rel.xy*2.-1.,0.)*1.1;
+      if (uPbr<.5) { rug_=.9; diffuseColor.rgb=corParede(vSem.x)*.7; }
       if (an.y<.5) {
         vec3 dir = normalize(vMundo-cameraPosition); vec3 rd = vec3(dot(dir,T_), dir.y, max(-dot(dir,vNo),.02));
         float est = floor(vSem.y*4.), terreo = 4.6;
@@ -125,6 +125,8 @@ function materialPredio(T) {
           luz_ = dentro*aceso*jan*(1.-cx)*1.5;
           diffuseColor.rgb = mix(diffuseColor.rgb*(1.-.35*(1.-jan)*step(p.y,.16)), mix(vec3(.012,.014,.018),vec3(.05),cx), jan);
           rug_ = mix(rug_,mix(.06,.5,cx),jan); nLocal *= 1.-jan;
+          // moldura chanfrada em volta da janela, só no mapa de normais
+          vec2 ma = smoothstep(a-.16,a-.10,p)*step(p,a), mb = smoothstep(b+.16,b+.10,p)*step(b,p), de = step(a-.16,p)*step(p,b+.16); nLocal += vec3((ma.x-mb.x)*de.y,(ma.y-mb.y)*de.x,0.)*.9*(1.-jan)*(1.-smoothstep(.03,.12,px));
         } else if (y<=terreo && an.x>.5) {
           float nc = max(1.,floor(larg/6.2)), cw = larg/nc; float ci = floor(f/cw), px=fwidth(f); vec2 p = vec2(fract(f/cw)*cw,y); vec3 h = h23(vec2(ci,3.)+vSem.zw*57.3); vec3 cl = corLoja(h.y);
           float vao = smoothstep(.3-px,.3+px,p.x)*smoothstep(cw-.3+px,cw-.3-px,p.x);
@@ -148,10 +150,14 @@ function materialPredio(T) {
 function materialPeca(T) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8 }); mat.envMapIntensity = 0.8;
   return iluminar(mat, {
-    chave: 'peca', uniforms: { tCor: { value: T.paredeCor } },
+    chave: 'peca', uniforms: { tRel: { value: T.paredeRel } },
     vPars: 'attribute vec3 iCor; attribute vec3 iMat; varying vec3 vCor, vPm;', vCorpo: 'vCor=iCor; vPm=iMat;',
-    fPars: 'uniform sampler2D tCor; varying vec3 vCor, vPm;',
-    fCor: 'float s_=texture2D(uRuido,(vMundo.xz+vMundo.y)/5.).g; diffuseColor.rgb=vCor*mix(1.,.6+.7*s_,uPbr*.8); rug_=vPm.y; met_=vPm.x*uPbr;', fBrilho: 'totalEmissiveRadiance += vCor*vPm.z;',
+    fPars: 'uniform sampler2D tRel; varying vec3 vCor, vPm;',
+    fCor: `float s_=texture2D(uRuido,(vMundo.xz+vMundo.y)/5.).g; diffuseColor.rgb=vCor*mix(1.,.6+.7*s_,uPbr*.8); rug_=vPm.y; met_=vPm.x*uPbr;
+      vec3 an=abs(normalize(cross(dFdx(vMundo),dFdy(vMundo)))), T_=an.x>.6?vec3(0.,0.,1.):vec3(1.,0.,0.), B_=an.y>.6?vec3(0.,0.,1.):vec3(0.,1.,0.);
+      if (vPm.x>.84 && an.y<.6) nLocal.y = -sin((vMundo.y-.62)/.15*6.28318)*.85*(1.-smoothstep(.03,.10,fwidth(vMundo.y))); // mureta de chapa em W
+      else nLocal = vec3((texture2D(tRel,vec2(dot(vMundo,T_),dot(vMundo,B_))/1.5).xy*2.-1.)*mix(1.,.3,vPm.x)*(1.-smoothstep(20.,80.,length(vViewPosition))),0.);`,
+    fNormal: 'if (vPm.z<.01) normal = normalize(normal + (viewMatrix*vec4(T_*nLocal.x+B_*nLocal.y,0.)).xyz);', fBrilho: 'totalEmissiveRadiance += vCor*vPm.z;',
   });
 }
 
@@ -207,17 +213,17 @@ function geometriaPalmeira(sorte) {
 function texturaFolha() {
   const c = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), g = c.getContext('2d'); g.clearRect(0, 0, 512, 256); g.strokeStyle = '#8a9a4a'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, 128); g.lineTo(505, 128); g.stroke();
   for (let i = 0; i < 74; i++) for (const s of [-1, 1]) { const x = 6 + i * 6.6, l = 122; g.strokeStyle = `hsl(${88 + (i * 37) % 22},${38 + (i * 13) % 18}%,${26 + (i * 29) % 16}%)`; g.lineWidth = 4.4; g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + 18, 128 + s * l * 0.5, x + 42, 128 + s * l); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return [t, mapaDeNormais(c, 5)];
 }
-function materialPalmeira(T) {
+function materialPalmeira(T, folha) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }); mat.envMapIntensity = 0.7;
   return iluminar(mat, {
-    chave: 'palmeira', uniforms: { tCor: { value: T.palmeiraCor }, tRel: { value: T.palmeiraRel }, tFolha: { value: texturaFolha() } },
+    chave: 'palmeira', uniforms: { tCor: { value: T.palmeiraCor }, tRel: { value: T.palmeiraRel }, tFolha: { value: folha[0] }, tFolhaN: { value: folha[1] } },
     vPars: 'attribute vec4 aMat; varying vec2 vUvP; varying float vFolha; uniform float uTempo;',
     vCorpo: `vUvP=uv; vFolha=aMat.x; float fas=instanceMatrix[3].z*.31+instanceMatrix[3].x; float bal=position.y*position.y*.0011; transformed.x += sin(uTempo*1.1+fas)*bal; transformed.z += cos(uTempo*.8+fas)*bal*.6; if (aMat.x>.5) transformed.y += sin(uTempo*2.7+fas+position.x*1.7+position.z)*.13*uv.x;`,
-    fPars: 'uniform sampler2D tCor, tRel, tFolha; varying vec2 vUvP; varying float vFolha;',
+    fPars: 'uniform sampler2D tCor, tRel, tFolha, tFolhaN; varying vec2 vUvP; varying float vFolha;',
     fCor: 'if (vFolha>.5) { vec4 fo=texture2D(tFolha,vUvP); if (fo.a<.42) discard; diffuseColor.rgb=fo.rgb/max(fo.a,.5)*.9; rug_=.5; } else { vec3 rel=texture2D(tRel,vUvP).rgb; diffuseColor.rgb=texture2D(tCor,vUvP).rgb*.8; rug_=rel.b; nLocal=vec3(rel.xy*2.-1.,0.); }',
-    fNormal: 'if (vFolha<.5) normal = normalize(normal + vec3(0.,nLocal.y,0.)*.8);',
+    fNormal: 'normal = relevo(normal, -vViewPosition, vUvP, vFolha>.5 ? texture2D(tFolhaN,vUvP).xy*2.-1. : nLocal.xy*1.2);',
   });
 }
 function geometriaPoste() { // braço para dentro da rua, no lado +x
@@ -229,7 +235,8 @@ function geometriaPoste() { // braço para dentro da rua, no lado +x
 }
 function materialPoste() {
   const mat = new THREE.MeshStandardMaterial();
-  return iluminar(mat, { chave: 'poste', vPars: 'attribute vec3 aCor; attribute vec4 aMat; varying vec3 vCor; varying vec4 vMt;', vCorpo: 'vCor=aCor; vMt=aMat;', fPars: 'varying vec3 vCor; varying vec4 vMt;', fCor: 'diffuseColor.rgb=vCor; rug_=vMt.z; met_=vMt.y*uPbr;', fBrilho: 'totalEmissiveRadiance += uPoste*vMt.w*26.;' });
+  return iluminar(mat, { chave: 'poste', vPars: 'attribute vec3 aCor; attribute vec4 aMat; varying vec3 vCor, vFuste; varying vec4 vMt;', vCorpo: 'vCor=aCor; vMt=aMat; vFuste=position;', fPars: 'varying vec3 vCor, vFuste; varying vec4 vMt;', fNormal: `if (vFuste.y>.56 && vFuste.y<7.4 && uNormal>.5) { float gi=atan(vFuste.z,vFuste.x-9.35)*10., fg=fwidth(gi); normal = relevo(normal, -vViewPosition, vec2(gi,vFuste.y), vec2(-sin(gi)*.8*(1.-smoothstep(.8,2.4,fg)),0.)); } // poste canelado
+`, fCor: 'diffuseColor.rgb=vCor; rug_=vMt.z; met_=vMt.y*uPbr;', fBrilho: 'totalEmissiveRadiance += uPoste*vMt.w*26.;' });
 }
 
 // ---------- céu ----------
@@ -286,13 +293,13 @@ export class Mundo {
     const terra = new THREE.PlaneGeometry(700, 1200); terra.rotateX(-Math.PI / 2); terra.translate(365, 0.0, -400); cena.add(new THREE.Mesh(terra, iluminar(new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.9 }), { chave: 'terra' })));
     this.ceu = ceu(); cena.add(this.ceu);
 
-    const sorte = sorteador(99), cubo = new THREE.BoxGeometry(1, 1, 1);
+    const sorte = sorteador(99), cubo = new THREE.BoxGeometry(1, 1, 1), folha = texturaFolha(); this.folha = folha[0];
     this.L = {
       predio: new Copias(cena, cubo.clone(), materialPredio(T), 220, { iDim: 3, iSem: 4 }),
       peca: new Copias(cena, cubo.clone(), materialPeca(T), 7000, { iCor: 3, iMat: 3 }),
       letreiro: new Copias(cena, new THREE.PlaneGeometry(1, 1), materialLetreiro(), 260, { iUv: 4, iForca: 2 }),
       poste: new Copias(cena, geometriaPoste(), materialPoste(), 64),
-      palmeira: new Copias(cena, geometriaPalmeira(sorte), materialPalmeira(T), 120),
+      palmeira: new Copias(cena, geometriaPalmeira(sorte), materialPalmeira(T, folha), 120),
     };
   }
 

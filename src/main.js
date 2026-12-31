@@ -5,6 +5,7 @@ import { U, NPL, NFAROL, NSOMBRA, criarRuido, carregarTexturas } from './materia
 import { criarFrotas, MODELOS, CORES_TRANSITO } from './carros.js';
 import { Mundo, ambiente, bairro } from './mundo.js';
 import { Render, FILTROS } from './render.js';
+import { Sombras } from './sombras.js';
 import { Particulas, Chuva, Clarao } from './particulas.js';
 import { Som } from './som.js';
 import { Controles } from './controles.js';
@@ -32,7 +33,7 @@ async function comecar() {
   let a = 20261; U.uRuido.value = criarRuido(() => (a = (a * 48271) % 2147483647) / 2147483647);
   const b = $('btn-fugir'); await Promise.all([600, 800, 900].map((p) => document.fonts.load(`${p} 30px Overpass`, 'AÇÃO').catch(() => 0)));
   const T = await carregarTexturas(['asfalto', 'calcada', 'parede', 'palmeira', 'areia'], (k) => { b.textContent = `Carregando ${Math.round(k * 100)}%`; });
-  cena.environment = ambiente(R.r); mundo = new Mundo(cena, T); F = criarFrotas(); for (const k in F) cena.add(F[k].mesh);
+  cena.environment = ambiente(R.r); mundo = new Mundo(cena, T); F = criarFrotas(); for (const k in F) cena.add(F[k].mesh); R.sombras = new Sombras(F, mundo);
   part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena);
   aplicarPreferencias(); cenaDoMenu(); ajustar(); aquecer(); requestAnimationFrame(quadro);
   b.textContent = 'Fugir'; b.disabled = false; estado = estado === 'carregando' ? 'menu' : estado; atualizarRecorde();

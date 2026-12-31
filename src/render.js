@@ -1,12 +1,12 @@
-// Os passos do desenho: 1) reflexo planar da rua; 2) retrovisor; 3) a cena em HDR; 4) luz volumétrica;
-// 5) brilho (bloom); 6) correção de cor e saída. Cada efeito pode ser ligado e desligado no menu Gráficos.
+// Os passos do desenho: 1) mapa de sombras (sombras.js); 2) reflexo planar da rua; 3) retrovisor; 4) a cena em HDR;
+// 5) luz volumétrica; 6) brilho (bloom); 7) correção de cor e saída. Cada efeito pode ser ligado e desligado no menu Gráficos.
 import * as THREE from 'three';
-import { U, NPL, NFAROL, POSTE } from './materiais.js';
+import { U, NPL, NFAROL, POSTE, GLSL_SOMBRA } from './materiais.js';
 
 export const QUALIDADES = {
-  leve: { pixels: 0.62e6, msaa: 0, reflexo: 0.34, volume: 0.30, lampadas: 6, amostras: 2, espelho: false, chuva: 0 },
-  media: { pixels: 1.25e6, msaa: 2, reflexo: 0.42, volume: 0.36, lampadas: 8, amostras: 3, espelho: true, chuva: 260 },
-  alta: { pixels: 2.6e6, msaa: 4, reflexo: 0.55, volume: 0.5, lampadas: 10, amostras: 4, espelho: true, chuva: 520 },
+  leve: { pixels: 0.62e6, msaa: 0, reflexo: 0.34, volume: 0.30, lampadas: 6, amostras: 2, espelho: false, chuva: 0, sombra: { postes: 3, casa: 384, amostras: 1 } },
+  media: { pixels: 1.25e6, msaa: 2, reflexo: 0.42, volume: 0.36, lampadas: 8, amostras: 3, espelho: true, chuva: 260, sombra: { postes: 4, casa: 512, amostras: 2 } },
+  alta: { pixels: 2.6e6, msaa: 4, reflexo: 0.55, volume: 0.5, lampadas: 10, amostras: 4, espelho: true, chuva: 520, sombra: { postes: 6, casa: 768, amostras: 4 } },
 };
 
 // Filtros da correção de cor: sombra, meio e luz (lift, gamma, gain), saturação, contraste e a cor do tom frio/quente.
@@ -24,7 +24,7 @@ export class Render {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
     r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.info.autoReset = false;
     this.cena = cena; this.q = QUALIDADES.media; this.nomeQ = 'media'; this.escala = 1; this.quadro = 0;
-    this.efeitos = { pbr: true, reflexo: true, brilho: true, volume: true, cor: true }; this.filtro = 'cinema';
+    this.efeitos = { pbr: true, normais: true, sombras: true, reflexo: true, brilho: true, volume: true, cor: true }; this.filtro = 'cinema';
     this.camReflexo = new THREE.PerspectiveCamera(); this.camReflexo.layers.set(0);
     this.camEspelho = new THREE.PerspectiveCamera(24, 3.6, 0.3, 700); this.camEspelho.layers.enable(1); this.camEspelho.layers.enable(2);
     const HF = THREE.HalfFloatType, rt = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -36,9 +36,10 @@ export class Render {
     this.tela = new THREE.Mesh(tri); this.tela.frustumCulled = false; this.camTela = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.cenaTela = new THREE.Scene(); this.cenaTela.add(this.tela);
 
     const comum = { tProf: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uTempo: U.uTempo };
-    this.mVol = passe({ ...comum, uPoste: U.uPoste, uPL: U.uPL, uPLc: U.uPLc, uFarol: U.uFarol, uFarolD: U.uFarolD, uFarolC: U.uFarolC, uRuido: U.uRuido, uNevoa: { value: 0.0062 } }, `
+    this.mVol = passe({ ...comum, uPoste: U.uPoste, uPL: U.uPL, uPLc: U.uPLc, uFarol: U.uFarol, uFarolD: U.uFarolD, uFarolC: U.uFarolC, uRuido: U.uRuido, uMapa: U.uMapa, uMapaC: U.uMapaC, uMapaP: U.uMapaP, uFarolM: U.uFarolM, uFarolN: U.uFarolN, uNevoa: { value: 0.0062 } }, `
       varying vec2 vUv; uniform sampler2D tProf, uRuido; uniform mat4 uInv; uniform vec3 uCam, uPoste; uniform float uTempo, uNevoa;
       uniform vec4 uPL[${NPL}]; uniform vec3 uPLc[${NPL}]; uniform vec4 uFarol[${NFAROL}]; uniform vec4 uFarolD[${NFAROL}]; uniform vec3 uFarolC[${NFAROL}];
+      ${GLSL_SOMBRA}
       // trecho do raio de visão que passa dentro de um cone de luz
       vec2 noCone(vec3 co, vec3 rd, vec3 d, float c2, float fim){
         float a=dot(rd,d), b=dot(co,d), A=a*a-c2, B=2.*(a*b-dot(rd,co)*c2), C=b*b-dot(co,co)*c2, D=B*B-4.*A*C;
@@ -62,7 +63,7 @@ export class Render {
         // faróis e holofote
         for (int i=0;i<${NFAROL};i++) if (uFarol[i].w>0.) {
           vec3 co=uCam-uFarol[i].xyz, d=uFarolD[i].xyz; float b=uFarolD[i].w; vec2 t=noCone(co,rd,d,b*b,dist); if (t.y<=t.x) continue; t.y=min(t.y,t.x+90.);
-          float dt=(t.y-t.x)/float(NS+3), s=0.; for (int j=0;j<NS+3;j++) { float tt=t.x+(float(j)+ig)*dt; vec3 q=co+rd*tt; float d2=dot(q,q); float c=dot(q,d)*inversesqrt(d2); vec3 qq=uCam+rd*tt; float n=texture2D(uRuido,qq.xz/11.+vec2(qq.y*.13,-uTempo*.05)).g; float a=smoothstep(b,mix(b,1.,.75),c); s+=a*a*(.35+1.3*n)/(d2+3.)*exp(-tt*uNevoa); }
+          float dt=(t.y-t.x)/float(NS+3), s=0.; for (int j=0;j<NS+3;j++) { float tt=t.x+(float(j)+ig)*dt; vec3 q=co+rd*tt; float d2=dot(q,q); float c=dot(q,d)*inversesqrt(d2); vec3 qq=uCam+rd*tt; float n=texture2D(uRuido,qq.xz/11.+vec2(qq.y*.13,-uTempo*.05)).g; float a=smoothstep(b,mix(b,1.,.75),c); if (a>0. && uMapaC.w>.5) a*=sqrt(sombraFarol(i,qq,1.)); s+=a*a*(.35+1.3*n)/(d2+3.)*exp(-tt*uNevoa); }
           float fase=i==1?mix(1.5,.06,.5+.5*dot(rd,d)):1.; som+=uFarolC[i]*(uFarol[i].w*s*dt*fase*(i==2?.0016:.00016));
         }
         // sirenes e lanternas: integral exata da luz pontual na névoa
@@ -144,12 +145,13 @@ export class Render {
 
   desenhar(cam, op = {}) {
     const r = this.r, ef = this.efeitos; r.info.reset(); this.quadro++;
-    U.uPbr.value = ef.pbr ? 1 : 0; cam.updateMatrixWorld();
+    U.uPbr.value = ef.pbr ? 1 : 0; U.uNormal.value = ef.normais ? 1 : 0; cam.updateMatrixWorld();
+    const comSombra = ef.sombras && this.sombras; U.uMapaC.value.w = 0; if (comSombra) { this.sombras.usar(this.q.sombra); this.sombras.desenhar(r, cam); U.uMapaC.value.w = 0; } // o reflexo e o retrovisor ficam sem o mapa, para pesar menos
     if (ef.reflexo) { this.prepararReflexo(cam); r.setRenderTarget(this.rtReflexo); r.clear(); r.render(this.cena, this.camReflexo); }
     const esp = op.espelho && this.q.espelho;
     if (esp && (this.quadro % 2 || !this.temEspelho)) { U.uReflexoLiga.value = 0; r.setRenderTarget(this.rtEspelho); r.clear(); r.render(this.cena, this.camEspelho); this.temEspelho = true; }
     U.uReflexoLiga.value = ef.reflexo ? 1 : 0;
-    { const m = cam.matrixWorld.elements; U.uPerto.value.set(m[12], m[13], m[14], 1); } r.setRenderTarget(this.rtCena); r.clear(); r.render(this.cena, cam); U.uPerto.value.w = 0; this.info = { chamadas: r.info.render.calls, triangulos: r.info.render.triangles };
+    { const m = cam.matrixWorld.elements; U.uPerto.value.set(m[12], m[13], m[14], 1); } if (comSombra) U.uMapaC.value.w = this.q.sombra.amostras; r.setRenderTarget(this.rtCena); r.clear(); r.render(this.cena, cam); U.uPerto.value.w = 0; this.info = { chamadas: r.info.render.calls, triangulos: r.info.render.triangles };
     const inv = this.mVol.uniforms.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); const V = this.mVol.uniforms, K = this.mComp.uniforms, F = this.mFim.uniforms;
     V.tProf.value = K.tProf.value = this.rtCena.depthTexture; V.uCam.value.setFromMatrixPosition(cam.matrixWorld); K.uCam.value.copy(V.uCam.value); K.uInv.value.copy(inv);
     if (ef.volume) this.passe(this.mVol, this.rtVol);
