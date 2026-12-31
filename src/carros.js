@@ -307,7 +307,7 @@ export function faixaDeLuz(malha, sup, xs, yDe, alt, sai, frente, cor, brilho, e
 }
 export const serie = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
 
-export const BRILHO = { nada: 0, lanterna: 1, farol: 2, vermelha: 3, azul: 4, disco: 5, desenho: 6, fogo: 7, re: 8 };
+export const BRILHO = { nada: 0, lanterna: 1, farol: 2, vermelha: 3, azul: 4, disco: 5, desenho: 6, fogo: 7, re: 8, janela: 9 };
 
 export function pecasEsporte(m, md, sup) { // o modelo de modelos/carro.glb nasce daqui (ferramentas/fazer-carro.mjs)
   const preto = [0.012, 0.012, 0.014], cromo = [0.75, 0.76, 0.78], fosco = [0, 0, 0.55, 0], met = [0, 1, 0.22, 0];
@@ -537,7 +537,7 @@ function pinturaComum(p, md, sup, nome) {
   p.forma('tras', [[-1, 0.1], [1, 0.1], [1, suv ? 0.46 : 0.34], [-1, suv ? 0.46 : 0.34]], ...PLASTICO); p.forma('tras', [[-0.38, yT + 0.03], [0.38, yT + 0.03], [0.38, yT + 0.050], [-0.38, yT + 0.050]], '#8d9097', Pincel.mat(0.25, 1, 0)); placa(p, yT - 0.16, 'QRS-7G89');
 }
 
-// Ônibus e caminhão: caixas arredondadas, com janelas desenhadas (e acesas, no ônibus).
+// Ônibus e caminhão: caixas arredondadas, com janelas desenhadas (no ônibus elas acendem quando anoitece).
 function blocao(m, proj, w, h, d, r, x, y, z) {
   const S = [], ret = (k, zz) => { const o = [], a = w / 2, b = h / 2; const q = [[0, -b], [a - r, -b], [a, -b + r], [a, b - r], [a - r, b], [0, b]]; const dens = []; for (let i = 0; i < q.length - 1; i++) { const n = i === 2 ? 3 : 1; for (let t = 0; t < n; t++) dens.push([mix(q[i][0], q[i + 1][0], t / n), mix(q[i][1], q[i + 1][1], t / n)]); } dens.push(q[5]); for (const [px, py] of dens) o.push([px * k, y + py * k]); return espelhar(o, zz); };
   S.push(ret(0.001, z - d / 2), ret(0.96, z - d / 2), ret(1, z - d / 2 + 0.06), ret(1, z), ret(1, z + d / 2 - 0.06), ret(0.96, z + d / 2), ret(0.001, z + d / 2));
@@ -553,9 +553,9 @@ function onibus() {
   p.forma('lados', [[-5.8, 1.55], [5.7, 1.55], [5.7, 2.62], [-5.8, 2.62]], ...VIDRO, 0.08);
   p.forma('tras', [[-1.05, 1.75], [1.05, 1.75], [1.05, 2.6], [-1.05, 2.6]], ...VIDRO, 0.08); p.forma('tras', [[-1.2, 0.3], [1.2, 0.3], [1.2, 1.25], [-1.2, 1.25]], '#f4b400', Pincel.mat(0.4, 0.1, 0)); p.forma('tras', [[-0.8, 0.6], [0.8, 0.6], [0.8, 1.1], [-0.8, 1.1]], ...FOSCO);
   for (let z = -5.8; z < 6; z += 1.45) p.risco('lados', [[z, 0.42], [z, 1.42]], 0.012); p.risco('lados', [[-6, 1.46], [6, 1.46]], 0.02, 1); // emendas da chapa
-  p.texto('tras', 0, 1.5, 0.15, 'LINHA 12 · RETA', '#0d2b5c', Pincel.mat(0.4, 0, 0)); p.texto('lados', 1.2, 0.72, 0.42, 'EXPRESSO ORLA', '#0d2b5c', Pincel.mat(0.4, 0, 0));
+  p.texto('tras', 0, 1.5, 0.15, 'LINHA 12 · RETA', '#0d2b5c', Pincel.mat(0.4, 0, 0)); p.texto('lados', 1.2, 0.72, 0.42, 'EXPRESSO SERRA', '#0d2b5c', Pincel.mat(0.4, 0, 0));
   p.forma('frente', [[-1.1, 1.3], [1.1, 1.3], [1.1, 2.55], [-1.1, 2.55]], ...VIDRO, 0.08);
-  for (let i = 0; i < 9; i++) for (const l of [1, -1]) { const g = new THREE.PlaneGeometry(1.08, 0.86); g.rotateY(l * Math.PI / 2); m.por(g, i % 4 === 2 ? [0.75, 0.85, 1] : [1, 0.86, 0.62], [0, 0, 0.1, BRILHO.desenho], M4(l * 1.256, 2.1, -5.0 + i * 1.24)); }
+  for (let i = 0; i < 9; i++) for (const l of [1, -1]) { const g = new THREE.PlaneGeometry(1.08, 0.86); g.rotateY(l * Math.PI / 2); m.por(g, i % 4 === 2 ? [0.075, 0.085, 0.10] : [0.10, 0.084, 0.060], [0, 0, 0.1, BRILHO.janela], M4(l * 1.256, 2.1, -5.0 + i * 1.24)); }
   for (const l of [1, -1]) { m.por(caixa(0.16, 0.42, 0.03, 0.01), [1, 0.03, 0.02], [0, 0, 0.3, BRILHO.lanterna], M4(l * 1.08, 1.45, 6.01)); m.por(caixa(0.3, 0.16, 0.03, 0.01), [1, 0.95, 0.84], [0, 0, 0.3, BRILHO.farol], M4(l * 0.9, 0.85, -6.01)); }
   m.por(caixa(1.5, 0.24, 0.03, 0.01), [1, 0.55, 0.08], [0, 0, 0.3, BRILHO.desenho], M4(0, 2.88, 6.0));
   return { malha: m, pincel: p, H, L, luz };
@@ -651,7 +651,8 @@ const TRECHO = {
     else if (tp==5) totalEmissiveRadiance += vec3(1.,.22,.03)*vLuz.x*3.;
     else if (tp==6) totalEmissiveRadiance += vCor*1.5;
     else if (tp==7) totalEmissiveRadiance += vec3(.25,.5,1.)*max(0.,vLuz.y)*9.;
-    else if (tp==8) totalEmissiveRadiance += vCor*(.10+16.*vLuz.z);`,
+    else if (tp==8) totalEmissiveRadiance += vCor*(.10+16.*vLuz.z);
+    else if (tp==9) totalEmissiveRadiance += vCor*14.*max(0.,1.-uSol*1.6);`,
   chave: 'carro',
 };
 /** Estragos do carro do jogador: frente, traseira, lado esquerdo e lado direito (0 a 1). */

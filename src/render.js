@@ -72,7 +72,7 @@ export class Render {
         }
         // sirenes e lanternas: integral exata da luz pontual na névoa
         for (int i=0;i<${NPL};i++) if (uPL[i].w>0.) { vec3 v=curvar(uPL[i].xyz)-uCam; float b=dot(v,rd), h=sqrt(max(dot(v,v)-b*b,.12)); som+=uPLc[i]*((atan((dist-b)/h)+atan(b/h))/h*(i>5?.0011:.0045)*exp(-max(b,0.)*uNevoa)); }
-        // raios do sol: anda do ponto até o sol na tela e soma onde dá para ver o céu (prédios e palmeiras cortam o raio)
+        // raios do sol: anda do ponto até o sol na tela e soma onde dá para ver o céu (árvores e morros cortam o raio)
         if (uSolT.w>.01) { vec2 r=uSolT.xy-vUv; r*=min(1.,.75/max(length(r),.001)); float s=0.; for (int i=0;i<12;i++) { vec2 u=vUv+r*(float(i)+ig)/12.; if (max(abs(u.x-.5),abs(u.y-.5))<.5) s+=step(.99999,textureLod(tProf,u,0.).r)*(1.-float(i)/15.); } vec2 q=(vUv-uSolT.xy)*vec2(uSolT.z,1.); som+=vec3(1.,.74,.46)*uSolT.w*(s/12.)*exp(-dot(q,q)*2.6); }
         gl_FragColor=vec4(max(som,vec3(0.)),dist);
       }`, { NL: 8, NS: 3 });
@@ -172,10 +172,11 @@ export class Render {
     if (this.mudou) this.aplicarTamanho(); const r = this.r, ef = this.efeitos; r.info.reset(); this.quadro++;
     U.uPbr.value = ef.pbr ? 1 : 0; U.uNormal.value = ef.normais ? 1 : 0; U.uPassos.value = this.q.buraco; cam.updateMatrixWorld();
     const comSombra = ef.sombras && this.sombras; U.uMapaC.value.w = 0; if (comSombra) { this.sombras.usar(this.q.sombra); this.sombras.desenhar(r, cam); U.uMapaC.value.w = 0; } // o reflexo e o retrovisor ficam sem o mapa, para pesar menos
+    const longe = U.uLonge.value; U.uLonge.value = Math.min(longe, 28); // no reflexo e no retrovisor, que são pequenos, quase toda árvore é só a foto
     if (ef.reflexo) { this.prepararReflexo(cam, op.espelhoDaRua); r.setRenderTarget(this.rtReflexo); r.clear(); r.render(this.cena, this.camReflexo); }
     const esp = op.espelho && this.q.espelho;
     if (esp && (this.quadro % 2 || !this.temEspelho)) { U.uReflexoLiga.value = 0; r.setRenderTarget(this.rtEspelho); r.clear(); r.render(this.cena, this.camEspelho); this.temEspelho = true; }
-    U.uReflexoLiga.value = ef.reflexo ? 1 : 0;
+    U.uReflexoLiga.value = ef.reflexo ? 1 : 0; U.uLonge.value = longe;
     { const m = cam.matrixWorld.elements; U.uPerto.value.set(m[12], m[13], m[14], this.dentro ? 2 : 1); } if (comSombra) U.uMapaC.value.w = this.q.sombra.amostras; r.setRenderTarget(this.rtCena); r.clear(); r.render(this.cena, cam); U.uPerto.value.w = 0; this.info = { chamadas: r.info.render.calls, triangulos: r.info.render.triangles };
     const inv = this.mVol.uniforms.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); const V = this.mVol.uniforms, K = this.mComp.uniforms, F = this.mFim.uniforms;
     V.tProf.value = K.tProf.value = this.rtCena.depthTexture; V.uCam.value.setFromMatrixPosition(cam.matrixWorld); K.uCam.value.copy(V.uCam.value); K.uInv.value.copy(inv);

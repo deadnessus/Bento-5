@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U, CURVO } from './materiais.js';
 import { altura, GLSL_PONTE } from './pista.js';
 
-const VENTO = 1.15; // a brisa do mar leva a fumaça e a poeira para o lado da cidade
+const VENTO = 1.15; // a brisa leva a fumaça e a poeira para a direita da pista
 
 export class Particulas {
   constructor(cena, max = 560) {

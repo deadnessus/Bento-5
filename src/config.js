@@ -110,7 +110,7 @@ export const CLIMA = { solAte: 34, noiteEm: 78, chuvaEm: 62, chuvaDura: 60, seca
 export const ACOSTAMENTO = { bloco: 72, desenho: 'zggbzzgbbzgz' };
 
 // ---------- modo Corrida ----------
-// Um circuito de várias ruas em volta da cidade, que chega de novo na largada. A rua faz curvas e, em alguns lugares, um quarteirão no meio separa duas ruas lado a lado.
+// Um circuito de várias ruas no campo, que chega de novo na largada. A rua faz curvas e, em alguns lugares, um quarteirão no meio separa duas ruas lado a lado.
 export const CORRIDA = {
   largada: 260, volta: 24, voltas: 3, box: 2, minimo: 2, maximo: 16, // volta: quantos trechos tem o circuito (24 x 144 m = 3,4 km); box: o trecho dele, logo depois da largada
   contagem: 3.8,          // 3, 2, 1, já

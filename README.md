@@ -2,10 +2,10 @@
 
 Jogo 3D de carro com dois modos:
 
-- **Fugir**: fuga da polícia numa avenida reta à beira-mar. Se a polícia encostar em você, acabou: aparece o seu tempo e dá para ver o replay.
+- **Fugir**: fuga da polícia numa estrada reta no campo. Se a polícia encostar em você, acabou: aparece o seu tempo e dá para ver o replay.
 - **Corrida**: três voltas por várias ruas contra até 15 bots ou amigos, com caixas secretas e tiros, sem polícia.
 
-Os dois começam no pôr do sol, a noite cai e a chuva vem e vai.
+Os dois começam sempre no pôr do sol, com a pista seca. Para a noite cair e a chuva vir e ir, escolha **Muda** em Céu e em Tempo, no menu **Carro**.
 
 ## Como jogar
 
@@ -25,14 +25,14 @@ Os dois começam no pôr do sol, a noite cai e a chuva vem e vai.
 - **Explosões**: tambores vermelhos estouram quando alguém encosta (e acendem os vizinhos), e o caminhão-tanque estoura sozinho mais à frente. Se o fogo pegar você, acabou; de longe, só sacode. Também tira viaturas da corrida.
 - **Box** (P no mapa): fica à direita. Entre a menos de 80 km/h e pare: pneus novos, tanque cheio, motor em 100% e a polícia perde você de vista por uns segundos.
 - **Direção de prova**: na bandeira amarela não vale ultrapassar (−3 s); furar os cones custa 5 s; entrar rápido demais no box, 5 s. A penalidade sai do seu tempo no fim.
-- **Pontes**: a avenida inteira sobe por cima de um canal. Rápido, o carro salta no fim da subida; um salto de 0,6 s ou mais dá nitro, e no ar dá para passar por cima do que está no chão.
+- **Pontes**: a pista inteira sobe por cima de um rio. Rápido, o carro salta no fim da subida; um salto de 0,6 s ou mais dá nitro, e no ar dá para passar por cima do que está no chão.
 - **Buracos**: têm cavalete com luz, cones e um círculo amarelo pintado em volta. Cair neles tira velocidade; a viatura que cai pode sair da corrida.
 - O **nitro** enche sozinho aos poucos, com os galões azuis, ao "tirar fino" de outro carro, ao driblar um bote e nos saltos.
 - O melhor tempo e as preferências ficam só no aparelho. Não tem ranking nem chat. A conta do site só é pedida para jogar online.
 
 ### A corrida
 
-- **A pista** (`src/pista.js`) é um circuito de 3,4 km sorteado a cada corrida: avenidas com curvas, pontes e trechos em que a rua se divide em duas. São 3 voltas, e a chegada é na linha de largada.
+- **A pista** (`src/pista.js`) é um circuito de 3,4 km sorteado a cada corrida: retas, curvas, pontes e trechos em que a rua se divide em duas. São 3 voltas, e a chegada é na linha de largada.
 - **Mais pilotos, ruas mais largas**: de 4 pilotos (4 faixas) a 16 pilotos (8 faixas).
 - **Caixas secretas** (o ponto de interrogação): foguete, tiros, bomba, óleo, escudo e turbo. Quem está atrás tira mais foguete e turbo; quem está na frente, mais defesa.
 - **Os bots** dirigem um carro igual ao seu: mesma física, mesmo nitro, mesmos itens, buracos, explosões e batidas. Uns dirigem melhor que os outros.
@@ -70,18 +70,19 @@ Na fuga a rua é uma reta, então o que é de circuito foi adaptado: a chicane �
 
 Tudo pode ser ligado e desligado no menu **Gráficos**, com o jogo aparecendo atrás:
 
-- **Instanciamento**: milhares de peças do cenário (prédios, palmeiras, postes, muretas) e os carros são desenhados em poucas chamadas.
-- **Texturas PBR**: asfalto, calçada, parede, palmeira e areia com cor e aspereza; lataria com verniz.
-- **Mapa de normais**: o relevo que pega a luz. Vem das texturas na rua e nos prédios; nos carros (frestas, grades, placa, pneus), na mureta, nos postes e nas folhas, o código desenha a altura e calcula o mapa.
+- **Instanciamento**: milhares de peças do cenário (árvores, capim, guard-rail, postes, arquibancadas) e os carros são desenhados em poucas chamadas.
+- **Texturas PBR**: asfalto, grama, folhas, concreto e terra com cor e aspereza; lataria com verniz.
+- **Mapa de normais**: o relevo que pega a luz. Vem das texturas na rua, na grama, nas folhas e no concreto; nos carros (frestas, grades, placa, pneus), o código desenha a altura e calcula o mapa.
 - **Mapa de sombras**: os postes mais próximos, o farol do jogador, o da viatura mais perto e o do helicóptero fazem sombra de verdade, também na névoa dos faróis. Leve, Média e Alta mudam o tamanho e quantos postes fazem sombra.
 - **Reflexo planar**: a rua molhada reflete o cenário de verdade.
-- **Brilho emissivo**: neon, faróis, lanternas e sirenes brilham (bloom).
+- **Brilho emissivo**: letreiros, faróis, lanternas e sirenes brilham (bloom).
 - **Luz volumétrica**: cones de luz dos postes, dos faróis e do helicóptero na névoa.
 - **Fim de tarde (Golden Hour)**: céu em gradiente com nuvens, névoa exponencial (`FogExp2`) da cor do horizonte, sol baixo com sombra comprida e macia, luz do céu (`HemisphereLight`) nas partes de sombra e tom de cinema (`ACESFilmicToneMapping`, exposição 1.1). O motor de luz é do próprio jogo (`src/materiais.js` e `src/sombras.js`): a conta da sombra macia é a mesma ideia do `PCFSoftShadowMap`, mas serve também aos postes e faróis.
-- **Cenário** (`src/cenario.js`): zebras em relevo, guard-rail, alambrado, arquibancada com torcida, árvores, grama 3D, pórticos, semáforo de 5 luzes e placas de 300, 200 e 100 m antes das curvas. As marcas dos anúncios são inventadas.
+- **Campo** (`src/campo.js`): morros, rio, gramado cortado em faixas, árvores cheias, capim em 3D, fazendas, cercas e sombras compridas do fim de tarde. De perto a árvore é 3D; de longe entra uma foto dela mesma, para o jogo não pesar.
+- **Pista** (`src/cenario.js`): zebras em relevo, guard-rail duplo, alambrado, arquibancada de concreto com torcida, pórticos, semáforo de 5 luzes e placas de 300, 200 e 100 m antes das curvas. As marcas dos anúncios são inventadas.
 - **Imagem firme**: a câmera só treme em batida, explosão, buraco e fora do asfalto. Não há efeito de ar quente (o dono pediu para tirar em 31/12/2026).
 - **Troca de qualidade sem tela preta**: no automático, o jogo baixa a nitidez sozinho se o aparelho for lento. Os efeitos das qualidades mais leves são preparados na abertura (`Render.aquecer`), e a tela só muda de tamanho no mesmo quadro em que é desenhada.
-- **Lataria e vidros**: tinta metálica com verniz que reflete a rua passando (prédios, zebra, areia e palmeiras), vidro fumê que reflete o céu, e lentes claras nos faróis e nas lanternas.
+- **Lataria e vidros**: tinta metálica com verniz que reflete a pista passando (campo, zebra, guard-rail, árvores e morros), vidro fumê que reflete o céu, e lentes claras nos faróis e nas lanternas.
 - **Carro**: discos de freio em brasa, lanternas de LED mais fortes na freada, suspensão que mergulha e sombra de contato.
 - **Desfoque de movimento** nas bordas da tela e **gotas na tela** quando chove.
 - **Correção de cor**: três filtros (Cinema, Neon e Filme antigo).
@@ -110,7 +111,10 @@ Os desafios usam os mesmos efeitos: a ponte tem reflexo, sombra e luz dos postes
 | `src/render.js` | os passos do desenho e os efeitos |
 | `src/materiais.js` | a luz da rua e as texturas |
 | `src/sombras.js`, `src/luzes.js` | o mapa de sombras e as contas dos postes |
-| `src/mundo.js`, `src/cenario.js` | o céu, a rua, os prédios e o que fica em volta dela |
+| `src/mundo.js`, `src/cenario.js` | o céu, a pista e o que fica preso nela |
+| `src/relevo.js` | a altura do chão, a mesma conta para as regras do desenho e para plantar as árvores |
+| `src/campo.js` | o campo: rio, grama, árvores, capim, arquibancada e fazendas |
+| `ferramentas/fazer-folhas.py`, `ferramentas/fazer-arvores.mjs` | refazem as texturas da grama, das folhas e a foto das árvores de longe |
 | `src/modelo.js`, `src/carros.js` | o carro do `modelos/carro.glb`, as viaturas e o trânsito |
 | `src/arsenal.js`, `src/icones.js` | caixas, foguetes, bombas, óleo, escudo e os desenhos dos itens |
 | `src/particulas.js` | água, fumaça, poeira e faíscas |
@@ -129,6 +133,6 @@ Para publicar no site, copie `index.html`, `style.css`, `src/`, `vendor/`, `font
 ## Créditos
 
 - [three.js](https://threejs.org) 0.187.0, licença MIT (`vendor/three/`)
-- Texturas do [Poly Haven](https://polyhaven.com), CC0: asphalt_pit_lane, concrete_pavement, painted_plaster_wall, palm_tree_bark e coast_sand_04
+- Texturas do [Poly Haven](https://polyhaven.com), CC0: asphalt_pit_lane, painted_plaster_wall, coast_sand_04, grass_ground, island_tree_01 e grass_medium_02
 - Fontes Overpass (placas e letreiros da rua) e Roboto (menu e painel), licença OFL (`fonts/`)
-- Carros, prédios, letreiros e sons: feitos pelo código deste jogo
+- Carros, árvores, arquibancadas, letreiros e sons: feitos pelo código deste jogo
