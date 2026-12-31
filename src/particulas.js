@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { U, CURVO } from './materiais.js';
 import { altura, GLSL_PONTE } from './pista.js';
 
+const VENTO = 1.15; // a brisa do mar leva a fumaça e a poeira para o lado da cidade
+
 export class Particulas {
   constructor(cena, max = 560) {
     this.max = max; this.i = 0; this.p = Array.from({ length: max }, () => ({ vida: 0 }));
@@ -21,7 +23,7 @@ export class Particulas {
     let n = 0;
     for (const p of this.p) {
       if (p.vida <= 0) continue; p.vida -= dt; if (p.vida <= 0) continue; const k = p.vida / p.total, fa = p.tipo === 'faisca' || p.tipo === 'pedra';
-      p.x += p.vx * dt; p.y += p.vy * dt; p.s += p.vs * dt; if (fa) { p.vy -= 15 * dt; const chao = altura(p.s) + 0.03; if (p.y < chao) { p.y = chao; p.vy *= -0.4; } } else { p.vy *= 1 - 1.6 * dt; p.vx *= 1 - 1.2 * dt; p.vs *= 1 - 2.2 * dt; p.tam += dt * (p.tipo === 'agua' ? 1.5 : 1.9); }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.s += p.vs * dt; if (fa) { p.vy -= 15 * dt; const chao = altura(p.s) + 0.03; if (p.y < chao) { p.y = chao; p.vy *= -0.4; } } else { p.vy *= 1 - 1.6 * dt; p.vx += ((p.tipo === 'agua' ? 0.2 : VENTO) - p.vx) * 1.2 * dt; p.vs *= 1 - 2.2 * dt; p.tam += dt * (p.tipo === 'agua' ? 1.5 : 1.9); }
       this.a.setXYZW(n, p.x, p.y, -(p.s - base), p.tam); const al = p.alfa * (fa ? k : Math.min(1, (1 - k) * 8) * k); this.b.setXYZW(n, p.cor[0] * (fa ? al : 1), p.cor[1] * (fa ? al * k : 1), p.cor[2] * (fa ? al * k : 1), al); this.c.setXYZW(n, p.vx, p.vy, -p.vs, fa ? -1 : p.sem); n++;
     }
     this.g.instanceCount = n; this.mesh.visible = n > 0; this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;

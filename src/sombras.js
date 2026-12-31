@@ -20,26 +20,26 @@ export class Sombras {
     this.mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: FS, side: THREE.BackSide, colorWrite: false });
     // o cenário acompanha a largura da rua, com a mesma conta do desenho
     const fixo = (conta) => new THREE.ShaderMaterial({ uniforms: CURVO, vertexShader: `${GLSL_PONTE} void main(){ vec3 vMundo=(instanceMatrix*vec4(position,1.)).xyz; vMundo=${conta}; gl_Position=projectionMatrix*viewMatrix*vec4(vMundo,1.); }`, fragmentShader: FS, side: THREE.BackSide, colorWrite: false }); this.matFixo = fixo('alargar(vMundo)'); this.matPoste = fixo(ALARGA_POSTE);
-    this.matPalmeira = new THREE.ShaderMaterial({
-      uniforms: { ...CURVO, tFolha: { value: mundo.folha } }, side: THREE.DoubleSide, colorWrite: false,
+    const folhas = (tFolha, corte) => new THREE.ShaderMaterial({
+      uniforms: { ...CURVO, tFolha: { value: tFolha } }, side: THREE.DoubleSide, colorWrite: false,
       vertexShader: `${GLSL_PONTE} attribute vec4 aMat; varying vec3 v; void main(){ v=vec3(uv,aMat.x); gl_Position=projectionMatrix*viewMatrix*vec4(alargar((instanceMatrix*vec4(position,1.)).xyz),1.); }`,
-      fragmentShader: 'varying vec3 v; uniform sampler2D tFolha; void main(){ if (v.z>.5 && texture2D(tFolha,v.xy).a<.42) discard; gl_FragColor=vec4(1.); }',
-    });
+      fragmentShader: `varying vec3 v; uniform sampler2D tFolha; void main(){ if (v.z>.5 && v.z<1.5 && texture2D(tFolha,v.xy).a<${corte}) discard; gl_FragColor=vec4(1.); }`,
+    }); this.matPalmeira = folhas(mundo.folha, '.42'); this.matArvore = folhas(mundo.copa, '.45');
     this.geo = Object.fromEntries(TIPOS.map((t) => [t, geometriaSombra(t)])); this.cubo = new THREE.BoxGeometry(1, 1, 1);
   }
 
   /** q = { postes, casa (pontos de cada casa), amostras } */
   usar(q) {
     if (this.q === q) return; this.q = q; for (const c of this.casas) for (const m of c.malhas) m.dispose(); this.casas = []; this.rt?.depthTexture.dispose(); this.rt?.dispose();
-    const n = q.postes + NLUZ, col = Math.ceil(Math.sqrt(n)), lin = Math.ceil(n / col), w = col * q.casa, h = lin * q.casa;
+    const n = q.postes + NLUZ, col = Math.max(Math.ceil(q.sol / q.casa), Math.ceil(Math.sqrt(n - 1))), lin = Math.ceil((n - 1) / col), w = col * q.casa, h = lin * q.casa + q.sol; // o sol tem uma casa só dele, maior, embaixo das outras
     const prof = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); prof.compareFunction = THREE.LessEqualCompare; prof.minFilter = prof.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: prof, generateMipmaps: false }); this.rt.scissorTest = true;
-    U.uMapa.value = prof; U.uMapaC.value.set(col, lin, q.postes, q.amostras); U.uMapaP.value.x = 1 / q.casa;
+    U.uMapa.value = prof; U.uMapaC.value.set(col, h / q.casa, q.postes, q.amostras); U.uSolR.value.set(q.sol / w, q.sol / h, (lin * q.casa) / h, 1 / q.sol); U.uMapaP.value.x = 1 / q.casa;
     for (let i = 0; i < n; i++) {
       const poste = i < q.postes, sol = i === n - 1, cena = new THREE.Scene(), malha = (g, mat, max) => { const m = new THREE.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.visible = false; cena.add(m); return m; };
       const cam = poste ? new THREE.PerspectiveCamera(2 * Math.atan(LUZ_POSTE.tan) * 180 / Math.PI, 1, LUZ_POSTE.perto, LUZ_POSTE.longe) : sol ? new THREE.OrthographicCamera(-SOL.larg, SOL.larg, SOL.alt, -SOL.alt, 1, SOL.longe * 2) : new THREE.PerspectiveCamera(50, 1, FEIXE[i - q.postes].perto, FEIXE[i - q.postes].longe);
-      const c = { cena, cam, x: (i % col) * q.casa, y: Math.floor(i / col) * q.casa, chave: null, sujo: true, tinha: false, carros: Object.fromEntries(TIPOS.map((t) => [t, malha(this.geo[t], this.mat, 16)])), peca: malha(this.cubo, this.matFixo, poste ? 400 : 1000), poste: malha(this.mundo.L.poste.mesh.geometry, this.matPoste, 16), palmeira: malha(this.mundo.L.palmeira.mesh.geometry, this.matPalmeira, sol ? 48 : 24), pneus: malha(this.mundo.L.pneus.mesh.geometry, this.matFixo, sol ? 260 : 60) };
-      c.malhas = [...Object.values(c.carros), c.peca, c.poste, c.palmeira, c.pneus]; this.casas.push(c);
+      const c = { cena, cam, x: sol ? 0 : (i % col) * q.casa, y: sol ? lin * q.casa : Math.floor(i / col) * q.casa, chave: null, sujo: true, tinha: false, carros: Object.fromEntries(TIPOS.map((t) => [t, malha(this.geo[t], this.mat, 16)])), peca: malha(this.cubo, this.matFixo, poste ? 400 : 1000), poste: malha(this.mundo.L.poste.mesh.geometry, this.matPoste, 16), palmeira: malha(this.mundo.L.palmeira.mesh.geometry, this.matPalmeira, sol ? 48 : 24), arvore: malha(this.mundo.L.arvore.mesh.geometry, this.matArvore, sol ? 90 : 24), pneus: malha(this.mundo.L.pneus.mesh.geometry, this.matFixo, sol ? 260 : 60) };
+      c.malhas = [...Object.values(c.carros), c.peca, c.poste, c.palmeira, c.arvore, c.pneus]; this.casas.push(c);
     }
   }
 
@@ -47,11 +47,11 @@ export class Sombras {
   indexar() {
     const L = this.mundo.L; this.fixas = [];
     for (const lista of ['peca', 'longa', 'rail']) { const a = L[lista].mesh.instanceMatrix.array, mt = L[lista].at.iMat.array; for (let i = 0; i < L[lista].n; i++) { const k = i * 16, h = a[k + 5], y = a[k + 13]; if (mt[i * 3 + 2] > 0 || Math.abs(a[k + 12]) > 24) continue; const chao = this.mundo.alturaEm(a[k + 14]); if (y - h / 2 > chao + 7.5 || y + h / 2 < chao + 0.1) continue; this.fixas.push(['peca', k, a[k + 14], (Math.abs(a[k + 10]) + Math.abs(a[k + 2])) / 2, a]); } }
-    for (const t of ['poste', 'palmeira', 'pneus']) { const b = L[t].mesh.instanceMatrix.array; for (let i = 0; i < L[t].n; i++) this.fixas.push([t, i * 16, b[i * 16 + 14], t === 'palmeira' ? 3 : 0.3, b]); }
+    for (const t of ['poste', 'palmeira', 'arvore', 'pneus']) { const b = L[t].mesh.instanceMatrix.array; for (let i = 0; i < L[t].n; i++) this.fixas.push([t, i * 16, b[i * 16 + 14], t === 'palmeira' || t === 'arvore' ? 3 : 0.3, b]); }
     this.base = this.mundo.base; for (const c of this.casas) c.chave = null;
   }
   fixar(c, chave, z0, z1) { // coloca na casa o que não se mexe, entre z0 e z1
-    if (c.chave === chave) return; c.chave = chave; c.sujo = true; const n = { peca: 0, poste: 0, palmeira: 0, pneus: 0 };
+    if (c.chave === chave) return; c.chave = chave; c.sujo = true; const n = { peca: 0, poste: 0, palmeira: 0, arvore: 0, pneus: 0 };
     for (const [t, k, z, d, de] of this.fixas) { if (z + d < z0 || z - d > z1) continue; const m = c[t]; if (n[t] >= m.instanceMatrix.count) continue; const o = n[t]++ * 16, para = m.instanceMatrix.array; for (let e = 0; e < 16; e++) para[o + e] = de[k + e]; }
     for (const t in n) { const m = c[t]; m.count = n[t]; m.visible = n[t] > 0; m.instanceMatrix.needsUpdate = true; }
   }
@@ -83,7 +83,7 @@ export class Sombras {
   }
   // O sol: raios paralelos. A câmera dele acompanha a rua em passos do tamanho de um ponto do mapa, para a sombra não tremer.
   sol(r, cam) {
-    U.uSolN.value = 0; if (U.uSol.value < 0.02) return; const { postes, casa } = this.q, c = this.casas[postes + NFAROL], d = U.uSolD.value, e = cam.matrixWorld.elements, sg = e[10] > 0 ? 1 : -1;
+    U.uSolN.value = 0; if (U.uSol.value < 0.02) return; const { postes, sol: casa } = this.q, c = this.casas[postes + NFAROL], d = U.uSolD.value, e = cam.matrixWorld.elements, sg = e[10] > 0 ? 1 : -1;
     const z = e[14] - sg * 27, y = this.mundo.alturaEm(z), k = Math.floor(z / 8); this.fixar(c, k, k * 8 - 62, k * 8 + 46); this.carros(c, z - 60, z + 44);
     c.cam.up.set(0, 0, -1); c.cam.position.set(0, 0, 0); c.cam.lookAt(-d.x, -d.y, -d.z); c.cam.updateMatrixWorld(); V.set(c.cam.matrixWorld.elements[0], c.cam.matrixWorld.elements[1], c.cam.matrixWorld.elements[2]); W.set(c.cam.matrixWorld.elements[4], c.cam.matrixWorld.elements[5], c.cam.matrixWorld.elements[6]);
     const px = (2 * SOL.larg) / casa, py = (2 * SOL.alt) / casa, xc = pista().corrida ? e[12] * 0.7 : 0, a = xc * V.x + y * V.y + z * V.z, b = xc * W.x + y * W.y + z * W.z, da = Math.round(a / px) * px - a, db = Math.round(b / py) * py - b;

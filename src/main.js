@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CARRO, PISTA, BOX, ITENS, CORRIDA } from './config.js';
-import { altura, inclinacao, REPETE, usarPista, pista as qualPista, meia, ilha, largo, curvatura, curvar, ruaEm } from './pista.js';
+import { altura, inclinacao, REPETE, usarPista, pista as qualPista, emBase, acostamento, meia, ilha, largo, curvatura, curvar, ruaEm } from './pista.js';
 import { criarJogo, passo, partesDoTempo, textoDoTempo, tempoFinal } from './jogo.js';
 import { criarCorrida, passoCorrida, pilotar } from './corrida.js';
-import { Arsenal, frotasDaCorrida, CORES_BOTS } from './arsenal.js';
+import { Arsenal, frotasDaCorrida, CORES_BOTS, SombraDeContato } from './arsenal.js';
 import { solEm } from './clima.js';
 import { U, NSOMBRA, NBURACO, criarRuido, carregarTexturas } from './materiais.js';
 import { carregarCarro, PINTURA, VIDRO_ESCURO } from './modelo.js';
@@ -31,11 +31,12 @@ try { Object.assign(salvo, JSON.parse(localStorage.getItem(CHAVE) || '{}')); } c
 const guardar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(salvo)); } catch { /* aba privada */ } };
 
 const CORES = [['laranja', '#ff4a08'], ['amarelo', '#ffc400'], ['branco', '#e9edf2'], ['azul', '#0a53d6'], ['preto', '#14161b']];
-const cena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1200); cam.layers.enable(1); cam.layers.enable(3);
-let arsenal, marcas, bandeiras, fita, tv, chama = 0; // fita: o replay que está passando
+const cena = new THREE.Scene(); cena.fog = new THREE.FogExp2(new THREE.Color(1.2, 0.72, 0.42), 0.00265); // a névoa do fim de tarde, da cor do horizonte: quem desenha é o passo final (render.js)
+const cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1200); cam.layers.enable(1); cam.layers.enable(3);
+let contato, arsenal, marcas, bandeiras, fita, tv, chama = 0; // fita: o replay que está passando
 const rec = new Gravador(), painel = new Painel($('telemetria'), $('circuito'), $('mapa'));
 let R, mundo, F, part, chuva, clarao, ex, estado = 'carregando', j, ultimo = 0, relogio = 0, base = 0, camera = { modo: 'menu', t: 0 }, tremor = 0, dano = 0, corCarro = new THREE.Color(CORES[0][1]), girando = 0, fimT = 0;
-const som = new Som(), MIL = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UM = new THREE.Vector3(1, 1, 1), BR = new THREE.Color(1, 1, 1), S3 = new THREE.Vector3();
+const som = new Som(), MIL = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UM = new THREE.Vector3(1, 1, 1), V3 = new THREE.Vector3(), BR = new THREE.Color(1, 1, 1), S3 = new THREE.Vector3();
 const controles = new Controles(() => (estado === 'jogo' ? pausar() : estado === 'pausa' ? continuar() : estado === 'replay' ? fecharReplay() : 0), () => trocarCamera());
 
 function erro(e) { console.error(e); $('tela-menu').hidden = true; $('tela-erro').hidden = false; }
@@ -47,10 +48,10 @@ async function comecar() {
   const vemOCarro = carregarCarro('./modelos/carro.glb').catch((e) => { console.warn('O modelo do carro não abriu; uso o carro simples.', e); return null; });
   const T = await carregarTexturas(['asfalto', 'calcada', 'parede', 'palmeira', 'areia'], (k) => { b.textContent = `Carregando ${Math.round(k * 100)}%`; });
   AMB.forEach((a) => { a.t = ambiente(R.r, a.k); }); mundo = new Mundo(cena, T); F = { ...criarFrotas(await vemOCarro, PINTURA, VIDRO_ESCURO), ...frotasDaCorrida() }; arsenal = new Arsenal(cena); for (const k in F) cena.add(F[k].mesh, ...(F[k].partes || []).map((f) => f.mesh)); R.sombras = new Sombras(F, mundo);
-  part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena); ex = new Explosoes(cena, F, part, clarao); marcas = new Marcas(cena); bandeiras = fazerBandeiras();
+  part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena); contato = new SombraDeContato(cena, NSOMBRA); ex = new Explosoes(cena, F, part, clarao); marcas = new Marcas(cena); bandeiras = fazerBandeiras();
   aplicarPreferencias(); cenaDoMenu(); ajustar(); aquecer(); requestAnimationFrame(quadro);
   b.textContent = 'Fugir'; b.disabled = $('btn-corrida').disabled = false; estado = estado === 'carregando' ? 'menu' : estado; atualizarRecorde();
-  window.__pilotar = pilotar; window.__reta = { get j() { return j; }, set j(v) { j = v; }, R, cam, mundo, arsenal, correr, passar: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) simular(dt); }, ver, F, get estado() { return estado; }, camera, U, hud, som, salvo, ex, rec, marcas, painel, jogar, verReplay, simular, mostrar, get fita() { return fita; } };
+  window.__pilotar = pilotar; window.__acost = acostamento; window.__reta = { get j() { return j; }, set j(v) { j = v; }, R, cam, mundo, arsenal, correr, passar: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) simular(dt); }, ver, F, get estado() { return estado; }, camera, U, hud, som, salvo, ex, rec, marcas, painel, jogar, verReplay, simular, mostrar, get fita() { return fita; } };
 }
 
 // Desenha uma vez cada tipo de carro embaixo do chão: as texturas já ficam prontas e o jogo não dá travadinha depois.
@@ -229,11 +230,11 @@ function passarFita(dt) {
 // ---------- o céu, a chuva e a luz do dia ----------
 const AMB = [0, 0.12, 0.34, 0.65, 1].map((k) => ({ k })), luzDoCeu = (k) => mix(0.05, 0.34, k), corPoste = new THREE.Color(1, 0.6, 0.29);
 function clima(dt) {
-  const sol = solEm(j.vitrine ? 0 : j.t, salvo.ceu); U.uSol.value = sol; U.uSolC.value.set(1, 0.50, 0.20).multiplyScalar(SOL_FORCA * sol * (1 - 0.92 * j.chuva)); U.uChuva.value = j.chuva; U.uMolhado.value = 0.2 + 0.8 * j.molhado;
+  const sol = solEm(j.vitrine ? 0 : j.t, salvo.ceu); U.uSol.value = sol; mundo.hemi.intensity = 0.62 * sol * (1 - 0.4 * j.chuva); U.uSolC.value.set(1, 0.56, 0.25).multiplyScalar(SOL_FORCA * sol * (1 - 0.92 * j.chuva)); U.uChuva.value = j.chuva; U.uMolhado.value = 0.2 + 0.8 * j.molhado;
   const alvo = bairro(Math.floor(j.s / PISTA.trecho)) === 'orla' ? [1, 0.60, 0.29] : [1, 0.72, 0.46], q = Math.min(1, dt * 1.4), acesos = suave(limitar((0.82 - sol) / 0.42, 0, 1)); corPoste.setRGB(mix(corPoste.r, alvo[0], q), mix(corPoste.g, alvo[1], q), mix(corPoste.b, alvo[2], q)); U.uPoste.value.copy(corPoste).multiplyScalar(acesos); // os postes acendem quando escurece
   const l = luzDoCeu(sol), a = AMB.reduce((p, n) => (Math.abs(Math.log(l / luzDoCeu(n.k))) < Math.abs(Math.log(l / luzDoCeu(p.k))) ? n : p)); if (cena.environment !== a.t) cena.environment = a.t; cena.environmentIntensity = (l / luzDoCeu(a.k)) * (1 - 0.35 * j.chuva * sol);
 }
-const SOL_FORCA = 5.2;
+const SOL_FORCA = 5.6;
 
 /** O que sai dos pneus, do motor e do escapamento enquanto o carro anda. */
 function efeitos(dt) {
@@ -244,7 +245,7 @@ function efeitos(dt) {
   if (!j.vitrine) for (let i = 0; i < 4; i++) {
     const tras = i > 1, [x, z] = roda(i % 2 ? 1 : -1, tras ? -1.36 : 1.28), q = j.rodas[i], f = chao ? (duro(q) ? (tras ? solta : j.trava * 0.9) * (0.35 + 0.65 * seco) : v > 3 ? 0.55 : 0) : 0; marcas.riscar(`j${i}`, x, z, f, tras ? 0.15 : 0.12);
     if (tras && chao && duro(q) && solta > 0.25 && v > 5 && Math.random() < dt * 55 * solta * seco * leve) part.soltar('fumaca', x + rnd(0.15), 0.2, z - 0.3, rnd(0.9) + j.vx * 0.3, 0.8 + Math.random() * 0.6, j.v * 0.28, 0.34, 1.0 + 0.5 * Math.random(), [0.40, 0.40, 0.42], 0.42 * Math.min(1, solta + 0.2));
-    if (chao && !duro(q) && v > 6 && Math.random() < dt * 34 * leve) { const br = q === 'brita'; part.soltar('fumaca', x + rnd(0.2), 0.15, z - 0.4, rnd(1.2), 0.9 + Math.random(), j.v * 0.35, 0.3, 0.9, br ? [0.30, 0.26, 0.20] : [0.06, 0.09, 0.035], (br ? 0.5 : 0.35) * (1 - 0.6 * j.molhado)); if (br && Math.random() < 0.5) part.soltar('pedra', x, 0.1, z, rnd(3), 2 + Math.random() * 3, j.v * 0.6, 0.025 + Math.random() * 0.02, 0.6, [0.32, 0.29, 0.25], 1); }
+    if (chao && !duro(q) && v > 6 && Math.random() < dt * 34 * leve) { const br = q === 'brita'; part.soltar('fumaca', x + rnd(0.2), 0.15, z - 0.4, rnd(1.2), 0.9 + Math.random(), j.v * 0.35, 0.3, 0.9, br ? [0.30, 0.26, 0.20] : Math.random() < 0.3 ? [0.06, 0.09, 0.035] : [0.20, 0.135, 0.075], (br ? 0.5 : 0.46) * (1 - 0.6 * j.molhado)); if (br && Math.random() < 0.5) part.soltar('pedra', x, 0.1, z, rnd(3), 2 + Math.random() * 3, j.v * 0.6, 0.025 + Math.random() * 0.02, 0.6, [0.32, 0.29, 0.25], 1); }
     if (chao && q === 'zebra' && v > 18 && Math.random() < dt * 13) faiscas(x, 0.06, z, 2); // o fundo do carro raspa na zebra
   }
   for (const p of j.policias) marcas.riscar(`p${p.id}`, p.x, p.s, p.fora && p.v > 3 && !(p.ar > 0.1) ? 0.7 * seco : 0, 0.15); for (const t of j.transito) if (Math.abs(t.s - j.s) < 60) marcas.riscar(`t${t.id}`, t.x, t.s, t.batido > 0.7 && t.v > 6 ? 0.6 * seco : 0, 0.15);
@@ -303,14 +304,15 @@ const pisca = (f) => { const p = (relogio * 1.45 + f) % 1, o = (c) => { let d = 
 const QL = new THREE.Quaternion(), EIXO_X = new THREE.Vector3(1, 0, 0);
 function matriz(x, y, s, giro, incl = 0, arf = 0, ladeira = 0) { Q.setFromEuler(E.set(arf, giro, incl, 'YXZ')); if (ladeira) Q.premultiply(QL.setFromAxisAngle(EIXO_X, ladeira)); return MIL.compose(P.set(x, y, -(s - base)), Q, UM); }
 const alturaDe = (c) => altura(c.s) + (c.ar || 0); // onde o carro está: a altura da rua mais o quanto ele voou
-function doCarro(c, giro, incl = 0, arf = 0, dy = 0) { const k = c.capota || 0, g = giro + (c.roda || 0), h = 0.62; return matriz(c.x + h * Math.sin(k) * Math.cos(g), alturaDe(c) + dy + h * (1 - Math.cos(k)), c.s, g, incl + k, arf, c.arfa || 0); } // roda: rodopiando; capota: rolando em volta do meio do carro
+const naZebra = (x, s) => { const d = Math.abs(emBase(x, s)) - 7.2; return d > 0 && acostamento(s) === 'zebra' ? 0.075 * suave(limitar(d / 0.28, 0, 1)) : 0; }; // a zebra é alta: quem passa por ela sobe daquele lado
+function doCarro(c, giro, incl = 0, arf = 0, dy = 0) { if (c.susp && !(c.ar > 0)) { const a = naZebra(c.x - 0.8, c.s), b = naZebra(c.x + 0.8, c.s); if (a || b) { dy += (a + b) / 2; incl += Math.atan((b - a) / 1.6); } } const k = c.capota || 0, g = giro + (c.roda || 0), h = 0.62; return matriz(c.x + h * Math.sin(k) * Math.cos(g), alturaDe(c) + dy + h * (1 - Math.cos(k)), c.s, g, incl + k, arf, c.arfa || 0); } // roda: rodopiando; capota: rolando em volta do meio do carro
 function rodas(md, m, dir, gira, freio) { const m0 = m.clone(), FR = md === MODELOS.esporte && F.rodasE ? F.rodasE : F.rodas; md.eixos.forEach((ez, e) => { for (const l of [1, -1]) { Q.setFromEuler(E.set(0, (e ? 0 : dir) + (l < 0 ? Math.PI : 0), 0, 'YXZ')); const r = new THREE.Matrix4().compose(P.set(l * md.bitola[e], md.roda[e], ez), Q, S3.set(md.larguraRoda[e], md.roda[e], md.roda[e])); if (FR === F.rodasE && F.pincas && Math.hypot(m0.elements[12] - FR.olho.x, m0.elements[14] - FR.olho.z) < 16) F.pincas.por(MP.multiplyMatrices(m0, r), BR); r.multiply(MR.makeRotationX(l < 0 ? gira : -gira)); FR.por(r.premultiply(m0), BR, freio); } }); }
 const MP = new THREE.Matrix4(), MR = new THREE.Matrix4();
 function luz(i, x, y, z, raio, r, g, b) { U.uPL.value[i].set(x, y, z, raio); U.uPLc.value[i].set(r, g, b); }
-function sombra(i, c, giro, w, l, f = 1 / (1 + (c.ar || 0) * 1.7)) { U.uSombra.value[i].set(c.x, -(c.s - base), Math.sin(giro), Math.cos(giro)); U.uSombraT.value[i].set(w, l, f); }
+function sombra(i, c, giro, w, l, f = 1 / (1 + (c.ar || 0) * 1.7)) { MIL.compose(P.set(c.x, altura(c.s) + 0.03 + naZebra(c.x, c.s), -(c.s - base)), Q.setFromEuler(E.set(Math.atan(inclinacao(c.s)), giro, 0, 'YXZ')), V3.set(w * 1.32, 1, l * 1.17)); contato.por(MIL, f * f); U.uSombra.value[i].set(c.x, -(c.s - base), Math.sin(giro), Math.cos(giro)); U.uSombraT.value[i].set(w, l, f); }
 
 function montar() {
-  base = mundo.ir(ondeOlhar()); mundo.torcer(j.s); for (const k in F) { F[k].zerar(); if (F[k].olho) { F[k].olho.set(cam.position.x, 0, cam.position.z); F[k].raio = R.nomeQ === 'leve' ? 20 : 34; } } clarao.zerar(); arsenal.zerar(); let ns = 0; const z0 = -(j.s - base);
+  base = mundo.ir(ondeOlhar()); mundo.torcer(j.s); for (const k in F) { F[k].zerar(); if (F[k].olho) { F[k].olho.set(cam.position.x, 0, cam.position.z); F[k].raio = R.nomeQ === 'leve' ? 20 : 34; } } clarao.zerar(); arsenal.zerar(); contato.zerar(); let ns = 0; const z0 = -(j.s - base);
   const rola = limitar(j.susp.r * 0.0052, -0.075, 0.075), arf = limitar(j.susp.p * 0.0042, -0.055, 0.042), giro = j.giro; // a suspensão inclina o carro: para trás na arrancada, para a frente na freada e para fora na curva
   if (j.queimado) j.fuligem = Math.min(0.85, (j.fuligem || 0) + 0.04); else if (j.corrida && j.fuligem) j.fuligem = Math.max(0, j.fuligem - 0.01); DANOS.uDanos.value.set(j.danos.frente, j.danos.tras, j.danos.esq, j.danos.dir); { const A = U.uAmasso.value; for (let i = 0; i < A.length; i++) { const a = j.amassos[i]; if (a) A[i].set(-(a.s - base), a.lado, a.fundo); else A[i].z = 0; } } if (j.trilho) U.uTrilho.value = j.trilho;
   const re = !!j.motor.re, fogo = chama > 0 ? Math.sin((1 - chama / 0.2) * Math.PI) : 0, hj = alturaDe(j), lj = Math.tan(j.arfa || 0), m = doCarro(j, giro, rola, arf, mola.y); F.esporte.por(m, corCarro, j.fuligem ? -j.fuligem : j.freando && !re ? 1 : 0, j.usandoNitro ? 1 : fogo * 0.5, re ? 1 : 0, j.forca > 0 ? 1 : 0.25); rodas(MODELOS.esporte, doCarro(j, giro), -limitar(j.esterco || 0, -0.5, 0.5), girando, j.freando ? 0.4 + 0.6 * limitar((j.freio - 150) / 400, 0, 1) || 0.6 : 0); sombra(ns++, j, giro, 0.86, 2.0);
@@ -346,7 +348,7 @@ function montar() {
   ex.montar(base, cam, luz, j.tanques.filter((t) => t.estourou && t.k > 0 && Math.abs(t.s - j.s) < 480).map((t) => { t.sem = t.id * 7.3; return t; }), relogio);
   for (; ns < NSOMBRA; ns++) U.uSombraT.value[ns].z = 0;
   if (j.corrida) { arsenal.coisas(j, j.s, F, matriz, clarao, part, relogio, base, estado === 'pausa' ? 0 : 1 / 60); semaforoDaLargada(); const O = j.tiros.filter((t) => t.tipo === 'oleo' && t.s > j.s - 40 && t.s < j.s + 200).sort((a, b) => a.s - b.s); U.uOleo.value.forEach((u, i) => { const o = O[i]; if (o) u.set(o.x, -(o.s - base), 2.1 * Math.min(1, 0.3 + o.t * 2.5)); else u.z = 0; }); } else for (const u of U.uOleo.value) u.z = 0; arsenal.pronto();
-  galoesNaCena(); for (const k in F) F[k].pronto(); clarao.pronto();
+  galoesNaCena(); for (const k in F) F[k].pronto(); clarao.pronto(); contato.pronto();
   marcas.montar(base); porBandeiras();
 }
 // ---------- os outros pilotos ----------
@@ -398,10 +400,12 @@ function galoesNaCena() {
 }
 
 function ver() {
-  montar(); const op = { espelho: false }; const u = R.mFim.uniforms, jogando = estado === 'jogo' || estado === 'pausa';
+  mundo.enfeites(R.nomeQ); montar(); const op = { espelho: false }; const u = R.mFim.uniforms, jogando = estado === 'jogo' || estado === 'pausa';
   if (jogando) { const r = $('espelho').getBoundingClientRect(), z = -(j.s - base); op.espelho = r.width > 0; op.caixaEspelho = { x: r.left, y: r.top, w: r.width, h: r.height }; const h = alturaDe(j); R.camEspelho.position.set(j.x * 0.9, h + 1.75, z + 2.35); R.camEspelho.lookAt(j.x * 0.9, h + 1.0 - Math.tan(j.arfa || 0) * 34, z + 40); R.camEspelho.updateMatrixWorld(); }
   let sr = 0, sb = 0; if (estado === 'jogo') for (const p of j.policias) if (!p.fora) { const k = limitar(1 - Math.abs(p.s - j.s) / 16, 0, 1), [r, b] = pisca(p.fase * 0.16); sr = Math.max(sr, k * r); sb = Math.max(sb, k * b); } u.uSirene.value.set(sr * 0.22, sb * 0.22);
   R.forcaVol = camera.modo === 'tv' ? 0.4 : 1; u.uGotas.value = R.efeitos.gotas && !calmo ? j.chuva * (camera.modo === 'corrida' ? 1 : 0.6) : 0; u.uVel.value = calmo || !R.efeitos.desfoque || camera.modo !== 'corrida' ? 0 : limitar((j.v - 38) / 40, 0, 1) * 0.10 + (j.usandoNitro ? 0.13 : 0); u.uCentro.value.set(0.5, 0.56); u.uDano.value = dano;
+  // ar quente saindo do escapamento
+  { const w = u.uCalor.value, q = j.usandoNitro ? 1 : j.acelerando ? 0.62 : 0.3, vento = 1 - 0.55 * limitar(Math.abs(j.v) / 70, 0, 1); w.w = 0; if (!calmo && R.efeitos.desfoque && camera.modo === 'corrida' && salvo.camera === 'atras' && estado === 'jogo') { const g = j.giro + (j.roda || 0), [x, z, th] = naCurva(j.x - 2.45 * Math.sin(g), -(j.s - base) + 2.45 * Math.cos(g)); void th; P.set(x, alturaDe(j) + 0.42, z); const d = P.distanceTo(cam.position); P.project(cam); if (P.z < 1) w.set(P.x * 0.5 + 0.5, P.y * 0.5 + 0.5, 0.62 / (d * Math.tan(cam.fov * Math.PI / 360)), q * vento); } }
   // o espelho da rua: o plano da pista uns metros à frente do olhar
   { const e = cam.matrixWorld.elements, zp = cam.position.z + (e[10] > 0 ? -9 : 9), s = base - zp; const [xq, zq, th] = naCurva(0, zp); op.espelhoDaRua = { x: xq, z: zq, th, y: altura(s), a: Math.atan(inclinacao(s)) }; }
   { const o = ex.onda, w = u.uOnda.value; w.w = 0; if (o) { P.set(o.x, altura(o.s) + 1, -(o.s - base)); const d = P.distanceTo(cam.position); P.project(cam); if (P.z < 1) { const k = o.t / 0.55; w.set(P.x * 0.5 + 0.5, P.y * 0.5 + 0.5, (o.f * 26 * Math.sqrt(k)) / (d * 1.1 + 4), 0.020 * (1 - k) * (1 - k) * Math.min(1, 40 / d)); } } }

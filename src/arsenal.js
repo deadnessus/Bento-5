@@ -84,3 +84,20 @@ export class Arsenal {
     }
   }
 }
+
+/**
+ * A sombra de contato: um plano com gradiente radial, escuro no meio, logo abaixo do chassi de cada carro.
+ * Acompanha a posição, o giro e a ladeira. Não depende do sol: é o escuro de onde a luz quase não entra.
+ */
+export class SombraDeContato {
+  constructor(cena, max) {
+    const g = new THREE.PlaneGeometry(2, 2, 1, 4); g.rotateX(-Math.PI / 2);
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: CURVO,
+      vertexShader: `${GLSL_PONTE} attribute float iForca; varying vec2 q; varying float f; void main(){ q=position.xz; f=iForca; gl_Position=projectionMatrix*viewMatrix*vec4(curvar((instanceMatrix*vec4(position,1.)).xyz),1.); }`,
+      fragmentShader: 'varying vec2 q; varying float f; void main(){ float r=pow(pow(abs(q.x),2.6)+pow(abs(q.y),2.6),1./2.6); float a=smoothstep(1.,.42,r); gl_FragColor=vec4(vec3(.004,.004,.006),a*(.62+.30*smoothstep(.7,.2,r))*f); }' });
+    this.a = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); g.setAttribute('iForca', this.a); this.mesh = new THREE.InstancedMesh(g, m, max); this.mesh.name = 'sombra_de_contato'; this.mesh.frustumCulled = false; this.mesh.renderOrder = -1; this.mesh.layers.set(1); this.n = 0; this.max = max; cena.add(this.mesh);
+  }
+  zerar() { this.n = 0; }
+  por(m, f) { if (this.n >= this.max) return; this.mesh.setMatrixAt(this.n, m); this.a.setX(this.n++, f); }
+  pronto() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true; }
+}

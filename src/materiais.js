@@ -33,7 +33,8 @@ export const U = {
   uChuva: { value: 0 }, uMolhado: { value: 1 },                        // 0: asfalto seco; 1: encharcado
   uSolD: { value: new THREE.Vector3(-0.50, 0.27, -0.82).normalize() }, uSolW: { value: new THREE.Vector3(-0.50, 0.27, -0.82).normalize() }, // uSolD: visto do carro (muda quando a rua faz curva); uSolW: no céu
   uSolC: { value: new THREE.Vector3() }, uSol: { value: 0 }, // sol: direção, cor e quanto dele ainda há
-  uSolM: { value: new THREE.Matrix4() }, uSolN: { value: 0 }, // mapa de sombra do sol
+  uSolM: { value: new THREE.Matrix4() }, uSolN: { value: 0 }, uSolR: { value: new THREE.Vector4(1, 1, 0, 0.01) }, // uSolR: onde fica a casa do sol no quadro e o tamanho de um ponto dela
+  // mapa de sombra do sol
   uBuraco: { value: v4(NBURACO) },               // x, z, raio e fundura (negativa: cratera seca, sem água)
   uMancha: { value: v4(NMANCHA) },               // x, z, raio e calor (0 a 1) do asfalto queimado
   uOleo: { value: v3(4) },                       // poças de óleo da corrida: x, z e raio
@@ -94,10 +95,25 @@ float sombraFarol(int i, vec3 p, float n){
 }
 `;
 
-export const GLSL_SOMBRA_SOL = /* glsl */`
+/** A cor do céu no fim de tarde (Golden Hour), sem nuvens. O céu e a névoa usam a mesma conta: por isso o longe some na cor do horizonte. */
+export const GLSL_TARDE = /* glsl */`
+vec3 tarde(vec3 d, vec3 s){
+  float y=max(d.y,0.), m=max(dot(normalize(vec3(d.x,y*.45,d.z)),normalize(vec3(s.x,s.y*.45,s.z))),0.), p=pow(m,3.);
+  vec3 alto=mix(vec3(.20,.30,.50),vec3(.075,.150,.36),smoothstep(.12,.85,y)), meio=mix(vec3(.66,.40,.42),vec3(1.10,.62,.36),p), chao=mix(vec3(.84,.46,.36),vec3(2.05,1.02,.36),p);
+  vec3 c=mix(alto,meio,exp(-y*4.6)); c=mix(c,chao,exp(-y*12.)*.92); return c+vec3(1.5,.74,.26)*pow(m,18.)*.50*exp(-y*1.5);
+}`;
+
+export const GLSL_SOMBRA_SOL = /* glsl */`uniform vec4 uSolR;
+// Sombra macia do sol: várias leituras em volta do ponto, em espiral, giradas a cada pixel para não formar degraus.
+float solMacio(vec2 uv, float z, float n){
+  vec2 b=vec2(0.,uSolR.z), e=uSolR.xy; float p=uSolR.w; uv=clamp(uv,vec2(p*4.),vec2(1.-p*4.));
+  if (n<1.5) return texture(uMapa,vec3(b+uv*e,z));
+  float g=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), s=0.; int q=n<3.?4:9;
+  for (int i=0;i<q;i++) { float r=sqrt((float(i)+.5)/float(q))*(n<3.?2.0:3.1), a=float(i)*2.39996+g; s+=texture(uMapa,vec3(b+(uv+vec2(cos(a),sin(a))*r*p)*e,z)); } return s/float(q);
+}
 float sombraSol(vec3 p, float n){
   if (uSolN<.5) return 1.; vec4 c=uSolM*vec4(p,1.); vec2 u=abs(c.xy); float e=max(u.x,u.y); if (e>.99 || c.z>.999) return 1.;
-  return mix(1., casaDoMapa(int(uMapaC.z+.5)+${NFAROL}, c.xy*.5+.5, c.z*.5+.5-.0016, n), smoothstep(.99,.86,e));
+  return mix(1., solMacio(c.xy*.5+.5, c.z*.5+.5-.0013, n), smoothstep(.99,.86,e));
 }`;
 
 // Relevo de um mapa de normais (n = xy do mapa, de -1 a 1) numa superfície com coordenadas uv, sem precisar de tangentes na malha.
@@ -176,6 +192,7 @@ const VISTA = THREE.ShaderChunk.lights_fragment_begin.replace('normalize( vViewP
 
 /** Liga a iluminação da rua num material padrão do three.js. t = trechos de shader extras. t.alarga: cenário que acompanha a largura da rua. */
 export function iluminar(mat, t = {}) {
+  mat.fog = false; // a névoa (cena.fog) entra depois, num passo só para a tela toda
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, t.uniforms || {});
     sh.vertexShader = sh.vertexShader
