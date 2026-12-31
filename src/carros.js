@@ -363,6 +363,12 @@ export function geometriaSombra(nome) {
     md.eixos.forEach((z, e) => { for (const l of [1, -1]) roda(l * md.bitola[e], md.roda[e], z, 0.24); });
     if (nome === 'esporte') { bloco(1.72, 0.035, 0.26, 0, 1.165, 2.1); for (const l of [1, -1]) bloco(0.025, 0.2, 0.16, l * 0.52, 1.04, 2.02); }
     if (nome === 'policia') bloco(1.12, 0.1, 0.25, 0, 1.52, 0.3);
+  } else if (nome === 'cone') { bloco(0.40, 0.04, 0.40, 0, 0.02, 0); casco([[0.15, 0.03], [0.03, 0.70]].map(([r, y]) => Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r]; })));
+  } else if (nome === 'cavalete') { for (const y of [0.50, 0.86]) bloco(1.5, 0.24, 0.12, 0, y, 0); for (const l of [1, -1]) bloco(0.05, 1.1, 0.24, l * 0.62, 0.55, 0);
+  } else if (nome === 'tambor') { casco([0.02, 0.9].map((y) => Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2; return [Math.cos(a) * 0.29, y, Math.sin(a) * 0.29]; })));
+  } else if (nome === 'tanque') {
+    casco([-1.6, -1.4, 4.1, 4.3].map((z, i) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * Math.PI * 2, r = i % 3 ? 1.13 : 0.8; return [Math.cos(a) * r, 2.12 + Math.sin(a) * r, z]; })));
+    bloco(2.24, 2.0, 1.84, 0, 1.6, -3.35); bloco(2.2, 0.5, 8.4, 0, 0.8, 0.1); for (const z of [-3.1, 2.3, 3.3]) for (const l of [1, -1]) roda(l * 1.02, 0.48, z, 0.3);
   } else if (nome === 'onibus') { bloco(2.46, 2.7, 11.9, 0, 1.75, 0); for (const z of [-3.6, 3.4]) for (const l of [1, -1]) roda(l * 1.08, 0.48, z, 0.3); } else { bloco(2.36, 2.56, 6.24, 0, 2.2, 1.2); bloco(2.24, 2.0, 1.84, 0, 1.6, -3.35); bloco(2, 0.3, 8.4, 0, 0.7, 0.1); for (const z of [-3.1, 2.3, 3.3]) for (const l of [1, -1]) roda(l * 1.02, 0.48, z, 0.3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
 }
@@ -525,6 +531,51 @@ function caminhao() {
   rodasFixas(m, [[-3.1, 0.48], [2.3, 0.48], [3.3, 0.48]], 1.02, 0.3); return { malha: m, pincel: p, H, L };
 }
 
+function tanque() { // caminhão-tanque de combustível: cabine, cilindro de aço e placas de perigo
+  const L = 8.8, H = 3.5, m = new Malha(), proj = projecao(L + 0.4, H, 0.3, 2.6), p = new Pincel(1024, proj), aco = [0.86, 0.88, 0.90], am = [1, 0.95, 0.24, 0];
+  blocao(m, proj, 2.3, 2.1, 1.9, 0.2, 0, 1.6, -3.35); m.por(caixa(2.0, 0.3, 8.4, 0.03), [0.02, 0.02, 0.02], [0, 0.2, 0.6, 0], M4(0, 0.7, 0.1));
+  const perfil = [[0.001, -2.98], [0.55, -2.94], [0.92, -2.84], [1.11, -2.66], [1.15, -2.5], [1.15, 2.5], [1.11, 2.66], [0.92, 2.84], [0.55, 2.94], [0.001, 2.98]].map(([r, y]) => new THREE.Vector2(r, y));
+  const corpo = new THREE.LatheGeometry(perfil, 36); corpo.rotateX(Math.PI / 2); m.por(corpo, aco, am, M4(0, 2.12, 1.36));
+  for (const z of [-1.0, 0.4, 1.8, 3.2]) { const g = new THREE.TorusGeometry(1.155, 0.035, 8, 40); m.por(g, [0.5, 0.52, 0.55], [1, 0.9, 0.35, 0], M4(0, 2.12, z)); }
+  m.por(caixa(0.7, 0.07, 5.2, 0.02), [0.3, 0.31, 0.33], [1, 0.6, 0.6, 0], M4(0, 3.28, 1.36)); for (const z of [-0.2, 1.4, 3.0]) { const g = new THREE.CylinderGeometry(0.26, 0.28, 0.16, 18); m.por(g, aco, am, M4(0, 3.36, z)); } // passarela e tampas
+  blocao(m, proj, 2.36, 0.58, 4.2, 0.04, 0, 1.0, 1.0); blocao(m, proj, 2.1, 0.62, 0.08, 0.02, 0, 1.02, 4.4); // saias e placa de trás
+  m.por(caixa(2.26, 2.06, 0.05, 0.02), [0.03, 0.03, 0.035], [0, 0.2, 0.6, 0], M4(0, 1.6, -2.39)); m.por(caixa(2.3, 0.52, 0.04, 0.01), [0.03, 0.03, 0.035], [0, 0.2, 0.6, 0], M4(0, 1.0, 3.1)); // tampas: a placa só aparece atrás
+  p.forma('lados', [[-1.3, 0.6], [3.3, 0.6], [3.3, 1.4], [-1.3, 1.4]], '#e8590c', Pincel.mat(0.4, 0.1, 0)); p.forma('tras', [[-1.2, 0.6], [1.2, 0.6], [1.2, 1.4], [-1.2, 1.4]], '#e8590c', Pincel.mat(0.4, 0.1, 0));
+  p.texto('lados', 1.0, 1.0, 0.34, 'COMBUSTÍVEL', '#111', Pincel.mat(0.5, 0, 0)); p.texto('tras', 0.24, 1.02, 0.165, 'INFLAMÁVEL', '#111', Pincel.mat(0.5, 0, 0), 900);
+  p.forma('tras', [[-0.98, 1.02], [-0.76, 1.24], [-0.54, 1.02], [-0.76, 0.80]], '#d3151a', Pincel.mat(0.4, 0, 0)); p.forma('tras', [[-0.85, 0.94], [-0.80, 1.12], [-0.76, 1.03], [-0.72, 1.10], [-0.67, 0.94], [-0.76, 0.88]], '#fff', null);
+  p.forma('lados', [[-4.2, 1.7], [-3.1, 1.7], [-3.1, 2.4], [-4.05, 2.4]], ...VIDRO, 0.06); p.forma('frente', [[-1.0, 1.55], [1.0, 1.55], [1.0, 2.45], [-1.0, 2.45]], ...VIDRO, 0.06); p.linha('lados', [[-3.05, 0.8], [-3.05, 2.5], [-4.2, 2.5]], 0.018);
+  for (const l of [1, -1]) { m.por(caixa(0.34, 0.14, 0.04, 0.01), [1, 0.03, 0.02], [0, 0, 0.3, BRILHO.lanterna], M4(l * 0.9, 0.62, 4.45)); m.por(caixa(0.3, 0.16, 0.04, 0.01), [1, 0.95, 0.84], [0, 0, 0.3, BRILHO.farol], M4(l * 0.85, 0.95, -4.31)); }
+  rodasFixas(m, [[-3.1, 0.48], [2.3, 0.48], [3.3, 0.48]], 1.02, 0.3); return { malha: m, pincel: p, H, L };
+}
+
+function tambor() { // tambor de aço com frisos; a faixa amarela devolve a luz do farol
+  const m = new Malha(), verm = [0.62, 0.030, 0.018], tm = [0, 0.35, 0.34, 0], pts = [[0.001, 0.02], [0.27, 0.02], [0.292, 0.0], [0.292, 0.03]];
+  for (let y = 0.05; y < 0.86; y += 0.018) pts.push([0.275 + (Math.abs(y - 0.31) < 0.03 || Math.abs(y - 0.60) < 0.03 ? 0.016 : 0) + 0.0011 * Math.sin(y * 90), y]); pts.push([0.292, 0.87], [0.292, 0.90], [0.27, 0.90], [0.262, 0.875], [0.001, 0.875]);
+  m.por(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 24), verm, tm);
+  const faixa = new THREE.CylinderGeometry(0.283, 0.283, 0.17, 24, 1, true); m.por(faixa, [0.60, 0.36, 0.02], [0, 0, 0.3, BRILHO.desenho], M4(0, 0.455, 0));
+  for (let k = 0; k < 12; k++) { const g = new THREE.CylinderGeometry(0.291, 0.291, 0.17, 3, 1, true, (k / 12) * Math.PI * 2, Math.PI / 12), a = g.attributes.position; for (let i = 0; i < a.count; i++) if (a.getY(i) > 0) { const an = Math.atan2(a.getX(i), a.getZ(i)) + 0.35; a.setX(i, Math.sin(an) * 0.291); a.setZ(i, Math.cos(an) * 0.291); } m.por(g, [0.01, 0.01, 0.01], [0, 0, 0.5, 0], M4(0, 0.455, 0)); } // listras de perigo
+  m.por(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10), [0.5, 0.5, 0.5], [0, 0.9, 0.3, 0], M4(0.14, 0.888, 0.05)); return { malha: m };
+}
+
+function cone() {
+  const m = new Malha(), laranja = [0.95, 0.17, 0.012], r = (y) => 0.158 - (y - 0.035) * 0.182, anel = (a, b, cor, mat, e = 0) => m.por(new THREE.CylinderGeometry(r(b) + e, r(a) + e, b - a, 18, 1, true), cor, mat, M4(0, (a + b) / 2, 0));
+  m.por(caixa(0.40, 0.035, 0.40, 0.01), [0.02, 0.02, 0.02], [0, 0, 0.7, 0], M4(0, 0.018, 0)); anel(0.035, 0.70, laranja, [0, 0, 0.42, 0]);
+  for (const [a, b] of [[0.27, 0.37], [0.46, 0.57]]) anel(a, b, [0.62, 0.62, 0.60], [0, 0, 0.3, BRILHO.desenho], 0.004); m.por(new THREE.CylinderGeometry(r(0.7), r(0.7), 0.01, 12), [0.03, 0.02, 0.02], [0, 0, 0.6, 0], M4(0, 0.70, 0)); return { malha: m };
+}
+
+function cavalete() { // barreira de obra: duas tábuas listradas que devolvem a luz do farol e uma lâmpada em cima
+  const m = new Malha(), lar = [0.62, 0.085, 0.004], bra = [0.42, 0.42, 0.41], aco = [0.5, 0.52, 0.55], am = [0, 0.8, 0.4, 0];
+  for (const l of [1, -1]) for (const z of [0.20, -0.20]) m.por(caixa(0.05, 1.12, 0.04, 0.01), aco, am, M4(l * 0.62, 0.55, z * 0.55, -z * 0.9));
+  for (const y of [0.50, 0.86]) for (const f of [1, -1]) { const z = f * (0.045 + (1.05 - y) * 0.20); m.por(caixa(1.5, 0.24, 0.025, 0.006), lar, [0, 0, 0.35, BRILHO.desenho], M4(0, y, z)); // listras brancas inclinadas
+    for (let k = -3; k <= 3; k++) { const g = new THREE.BufferGeometry(), x = k * 0.21, a = 0.05, h = 0.115, t = 0.06; g.setAttribute('position', new THREE.Float32BufferAttribute([x - a - t, -h, 0, x + a - t, -h, 0, x + a + t, h, 0, x - a + t, h, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex(f > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); g.computeVertexNormals(); m.por(g, bra, [0, 0, 0.3, BRILHO.desenho], M4(0, y, z + f * 0.016)); } }
+  m.por(caixa(0.12, 0.10, 0.08, 0.02), [0.03, 0.03, 0.03], [0, 0, 0.5, 0], M4(0, 1.03, 0)); m.por(new THREE.SphereGeometry(0.075, 14, 10), [1, 0.42, 0.03], [0, 0, 0.3, BRILHO.lanterna], M4(0, 1.14, 0)); return { malha: m };
+}
+
+function estilhaco() { // chapa amassada, ainda em brasa (o brilho apaga com o tempo)
+  const m = new Malha(), g = new THREE.PlaneGeometry(0.62, 0.40, 5, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, 0.35 * p.getX(i) ** 2 + 0.06 * Math.sin(p.getY(i) * 13 + p.getX(i) * 9)); g.computeVertexNormals();
+  const v = g.clone(); v.index.array.reverse(); v.computeVertexNormals(); for (const q of [g, v]) m.por(q, [0.22, 0.20, 0.19], [1, 0.8, 0.5, BRILHO.disco]); return { malha: m };
+}
+
 function rodasFixas(m, eixos, x, larg) {
   const g = geometriaRoda(true);
   for (const [z, r] of eixos) for (const l of [1, -1]) {
@@ -542,10 +593,11 @@ const TRECHO = {
     float pint = 0.;
     if (vMat.x < -.5) { vec3 c = texture2D(tCor, vUvC).rgb, q = texture2D(tMat, vUvC).rgb; pint = q.b; diffuseColor.rgb = c + vTinta*pint; rug_ = q.r; met_ = q.g; }
     else { pint = vMat.x; diffuseColor.rgb = vCor*mix(vec3(1.), vTinta, pint); rug_ = vMat.z; met_ = vMat.y; }
+    if (vLuz.x < 0.) { float n = texture2D(uRuido, vMundo.zy*.23+vMundo.x*.11).r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012+.030*n), -vLuz.x*smoothstep(.15,.45,n+.25)); rug_ = mix(rug_,.88,-vLuz.x); met_ *= 1.+vLuz.x; pint *= 1.+vLuz.x; } // queimado: fuligem fosca, sem verniz
     if (uPbr < .5) { rug_ = .8; met_ = 0.; }`,
   fNormal: 'if (vMat.x<-.5) { normal = relevo(normal, -vViewPosition, vUvC, (texture2D(tNor, vUvC, .4).xy*2.-1.)*(1.-.8*smoothstep(1.6,4.5,length(fwidth(vUvC))*1024.))); nonPerturbedNormal = normal; }',
   fBrilho: `
-    int tp = int(vMat.w+.5);
+    int tp = int(vMat.w+.5); if (vLuz.x<-.3) tp = 0; // o que queimou não acende mais
     if (tp==1) totalEmissiveRadiance += vCor*(2.2 + 11.*vLuz.x);
     else if (tp==2) totalEmissiveRadiance += vCor*vLuz.w*16.;
     else if (tp==3) totalEmissiveRadiance += vCor*(.12 + 34.*vLuz.y);
@@ -595,8 +647,9 @@ export function criarFrotas() {
   fazer('policia', 2048, pinturaPolicia, pecasPolicia, 14, true, false);
   fazer('seda', 1024, (p, md, s) => pinturaComum(p, md, s, false), (m, md, s) => pecasComum(m, md, s, false), 16, false, true);
   fazer('suv', 1024, (p, md, s) => pinturaComum(p, md, s, true), (m, md, s) => pecasComum(m, md, s, true), 12, false, true);
-  for (const [n, f, q] of [['onibus', onibus, 6], ['caminhao', caminhao, 6]]) { const o = f(); F[n] = new Frota(o.malha.geometria(), materialCarro(o.pincel.texturas(), false), q); F[n].pinceis = o.pincel; }
+  for (const [n, f, q] of [['onibus', onibus, 6], ['caminhao', caminhao, 6], ['tanque', tanque, 2]]) { const o = f(); F[n] = new Frota(o.malha.geometria(), materialCarro(o.pincel.texturas(), false), q); F[n].pinceis = o.pincel; }
   F.rodas = new Frota(geometriaRoda(), materialCarro(null, false), 60);
+  for (const [n, f, q] of [['tambor', tambor, 18], ['cone', cone, 20], ['cavalete', cavalete, 10], ['estilhaco', estilhaco, 60]]) F[n] = new Frota(f().malha.geometria(), materialCarro(null, false), q);
   return F;
 }
 export const CORES_TRANSITO = [0xd9dce0, 0x15171b, 0x8c9299, 0x6d1015, 0x123a6b, 0xe9b10a, 0x24433a, 0xb9bdc3, 0x3a2d26, 0xf2f3f4].map((c) => new THREE.Color(c));

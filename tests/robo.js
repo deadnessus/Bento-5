@@ -11,6 +11,9 @@ export function robo(j, cuidado = 1) {
       if (folga < 0.35) n -= 60 / (4 + Math.max(0, d) * 0.12);
     }
     for (const b of j.bloqueios) { const d = b.s - j.s; if (d > -4 && d < 260 && Math.abs(b.centro - x) > (b.livres === 2 ? 2.2 : 0.9)) n -= 14; }
+    for (const b of j.buracos) { const d = b.s - j.s; if (d > -3 && d < 130 * cuidado && Math.abs(b.x - x) < b.r + 1.0) n -= 50 / (4 + Math.max(0, d) * 0.12); }
+    for (const t of j.tambores) { const d = t.s - j.s; if (d > -3 && d < 130 * cuidado && Math.abs(t.x - x) < 1.7) n -= 55 / (4 + Math.max(0, d) * 0.12); }
+    for (const t of j.tanques) { const d = t.s - j.s; if (d > -6 && d < 260 && x * t.lado > -0.3) n -= 14; }
     for (const p of j.policias) if (!p.fora && Math.abs(p.s - j.s) < 6 && Math.abs(p.x - x) < 2) n -= 3;
     for (const g of j.galoes) { const d = g.s - j.s; if (d > 0 && d < 120 && Math.abs(g.x - x) < 1.2) n += 2; }
     if (n > nota) { nota = n; melhor = x; }

@@ -2,11 +2,12 @@
 // 5) luz volumétrica; 6) brilho (bloom); 7) correção de cor e saída. Cada efeito pode ser ligado e desligado no menu Gráficos.
 import * as THREE from 'three';
 import { U, NPL, NFAROL, POSTE, GLSL_SOMBRA } from './materiais.js';
+import { GLSL_PONTE } from './pista.js';
 
 export const QUALIDADES = {
-  leve: { pixels: 0.62e6, msaa: 0, reflexo: 0.34, volume: 0.30, lampadas: 6, amostras: 2, espelho: false, chuva: 0, sombra: { postes: 3, casa: 384, amostras: 1 } },
-  media: { pixels: 1.25e6, msaa: 2, reflexo: 0.42, volume: 0.36, lampadas: 8, amostras: 3, espelho: true, chuva: 260, sombra: { postes: 4, casa: 512, amostras: 2 } },
-  alta: { pixels: 2.6e6, msaa: 4, reflexo: 0.55, volume: 0.5, lampadas: 10, amostras: 4, espelho: true, chuva: 520, sombra: { postes: 6, casa: 768, amostras: 4 } },
+  leve: { pixels: 0.62e6, msaa: 0, reflexo: 0.34, volume: 0.30, lampadas: 6, amostras: 2, espelho: false, chuva: 0, buraco: 9, fogo: 8, sombra: { postes: 3, casa: 384, amostras: 1 } },
+  media: { pixels: 1.25e6, msaa: 2, reflexo: 0.42, volume: 0.36, lampadas: 8, amostras: 3, espelho: true, chuva: 260, buraco: 13, fogo: 12, sombra: { postes: 4, casa: 512, amostras: 2 } },
+  alta: { pixels: 2.6e6, msaa: 4, reflexo: 0.55, volume: 0.5, lampadas: 10, amostras: 4, espelho: true, chuva: 520, buraco: 18, fogo: 18, sombra: { postes: 6, casa: 768, amostras: 4 } },
 };
 
 // Filtros da correção de cor: sombra, meio e luz (lift, gamma, gain), saturação, contraste e a cor do tom frio/quente.
@@ -18,6 +19,8 @@ export const FILTROS = {
 
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const passe = (uniforms, fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader, defines, depthTest: false, depthWrite: false, toneMapped: false });
+
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), N1 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q1 = new THREE.Vector4(), CORTE = new THREE.Plane();
 
 export class Render {
   constructor(canvas, cena) {
@@ -36,9 +39,10 @@ export class Render {
     this.tela = new THREE.Mesh(tri); this.tela.frustumCulled = false; this.camTela = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.cenaTela = new THREE.Scene(); this.cenaTela.add(this.tela);
 
     const comum = { tProf: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uTempo: U.uTempo };
-    this.mVol = passe({ ...comum, uPoste: U.uPoste, uPL: U.uPL, uPLc: U.uPLc, uFarol: U.uFarol, uFarolD: U.uFarolD, uFarolC: U.uFarolC, uRuido: U.uRuido, uMapa: U.uMapa, uMapaC: U.uMapaC, uMapaP: U.uMapaP, uFarolM: U.uFarolM, uFarolN: U.uFarolN, uNevoa: { value: 0.0062 } }, `
+    this.mVol = passe({ ...comum, uPoste: U.uPoste, uPL: U.uPL, uPLc: U.uPLc, uFarol: U.uFarol, uFarolD: U.uFarolD, uFarolC: U.uFarolC, uRuido: U.uRuido, uPonteZ: U.uPonteZ, uMapa: U.uMapa, uMapaC: U.uMapaC, uMapaP: U.uMapaP, uFarolM: U.uFarolM, uFarolN: U.uFarolN, uNevoa: { value: 0.0062 } }, `
       varying vec2 vUv; uniform sampler2D tProf, uRuido; uniform mat4 uInv; uniform vec3 uCam, uPoste; uniform float uTempo, uNevoa;
       uniform vec4 uPL[${NPL}]; uniform vec3 uPLc[${NPL}]; uniform vec4 uFarol[${NFAROL}]; uniform vec4 uFarolD[${NFAROL}]; uniform vec3 uFarolC[${NFAROL}];
+      ${GLSL_PONTE}
       ${GLSL_SOMBRA}
       // trecho do raio de visão que passa dentro de um cone de luz
       vec2 noCone(vec3 co, vec3 rd, vec3 d, float c2, float fim){
@@ -55,8 +59,8 @@ export class Render {
         // cones dos postes (a conta anda de poste em poste, na direção do olhar)
         float passo=${(POSTE.passo / 2).toFixed(1)}, sg=rd.z<0.?-1.:1., k0=floor(uCam.z/passo+.5);
         for (int i=-1;i<NL;i++) {
-          float k=k0+sg*float(i); float lado=mod(k,2.)<.5?1.:-1.; vec3 L=vec3(lado*${POSTE.x},${POSTE.y},k*passo), co=uCam-L, d=vec3(-lado*.14,-.99,0.);
-          vec2 t=noCone(co,rd,d,.34,dist); if (rd.y<-.001) t.y=min(t.y,(uCam.y)/-rd.y); if (t.y<=t.x) continue;
+          float k=k0+sg*float(i); float lado=mod(k,2.)<.5?1.:-1.; vec3 L=vec3(lado*${POSTE.x},${POSTE.y}+alturaRua(k*passo),k*passo), co=uCam-L, d=vec3(-lado*.14,-.99,0.);
+          vec2 t=noCone(co,rd,d,.34,dist); if (rd.y<-.001) t.y=min(t.y,(uCam.y+.8)/-rd.y); if (t.y<=t.x) continue;
           float dt=(t.y-t.x)/float(NS), s=0.; for (int j=0;j<NS;j++) { vec3 q=co+rd*(t.x+(float(j)+.35+.3*ig)*dt); float d2=dot(q,q); float c=dot(q,d)*inversesqrt(d2); s+=smoothstep(.583,.93,c)/(d2+2.2)*smoothstep(3.,20.,t.x+(float(j)+.5)*dt); }
           float m=(t.x+t.y)*.5; vec3 q=uCam+rd*m; float n=texture2D(uRuido,q.xz/24.+vec2(q.y*.06,uTempo*.02)).r; som+=uPoste*(s*dt*exp(-m*uNevoa*1.1)*(.35+1.1*n)*1.5);
         }
@@ -67,7 +71,7 @@ export class Render {
           float fase=i==1?mix(1.5,.06,.5+.5*dot(rd,d)):1.; som+=uFarolC[i]*(uFarol[i].w*s*dt*fase*(i==2?.0016:.00016));
         }
         // sirenes e lanternas: integral exata da luz pontual na névoa
-        for (int i=0;i<${NPL};i++) if (uPL[i].w>0.) { vec3 v=uPL[i].xyz-uCam; float b=dot(v,rd), h=sqrt(max(dot(v,v)-b*b,.12)); som+=uPLc[i]*((atan((dist-b)/h)+atan(b/h))/h*.0045*exp(-max(b,0.)*uNevoa)); }
+        for (int i=0;i<${NPL};i++) if (uPL[i].w>0.) { vec3 v=uPL[i].xyz-uCam; float b=dot(v,rd), h=sqrt(max(dot(v,v)-b*b,.12)); som+=uPLc[i]*((atan((dist-b)/h)+atan(b/h))/h*(i>5?.0011:.0045)*exp(-max(b,0.)*uNevoa)); }
         gl_FragColor=vec4(max(som,vec3(0.)),dist);
       }`, { NL: 8, NS: 3 });
     this.mComp = passe({ ...comum, tCena: { value: null }, tVol: { value: null }, uVolPx: { value: new THREE.Vector2() }, uVol: { value: 1 }, uPoste: U.uPoste, uNevoa: { value: 0.0042 } }, `
@@ -92,10 +96,10 @@ export class Render {
       varying vec2 vUv; uniform sampler2D t, t2; uniform vec2 px; uniform float k; vec3 s(float x,float y){ return texture2D(t,vUv+vec2(x,y)*px).rgb; }
       void main(){ vec3 c=(s(-1.,1.)+s(1.,1.)+s(-1.,-1.)+s(1.,-1.))+2.*(s(0.,1.)+s(-1.,0.)+s(1.,0.)+s(0.,-1.))+4.*s(0.,0.); gl_FragColor=vec4(texture2D(t2,vUv).rgb+c/16.*k,1.); }`);
     this.mFim = passe({
-      t: { value: null }, tB: { value: null }, tE: { value: null }, uTempo: U.uTempo, uBrilho: { value: 1 }, uCor: { value: 1 }, uAspecto: { value: 1 }, uVel: { value: 0 }, uDano: { value: 0 }, uSirene: { value: new THREE.Vector2() }, uCinza: { value: 0 }, uCentro: { value: new THREE.Vector2(0.5, 0.5) },
+      t: { value: null }, tB: { value: null }, tE: { value: null }, uTempo: U.uTempo, uBrilho: { value: 1 }, uCor: { value: 1 }, uAspecto: { value: 1 }, uVel: { value: 0 }, uDano: { value: 0 }, uSirene: { value: new THREE.Vector2() }, uCinza: { value: 0 }, uCentro: { value: new THREE.Vector2(0.5, 0.5) }, uOnda: { value: new THREE.Vector4() },
       uExp: { value: 1.18 }, uSomb: { value: new THREE.Vector3() }, uMeio: { value: new THREE.Vector3() }, uLuz: { value: new THREE.Vector3() }, uFrio: { value: new THREE.Vector3() }, uQuente: { value: new THREE.Vector3() }, uSC: { value: new THREE.Vector2() }, uEsp: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() },
     }, `
-      varying vec2 vUv; uniform sampler2D t,tB,tE; uniform float uTempo,uBrilho,uCor,uAspecto,uVel,uDano,uExp,uCinza; uniform vec2 uSirene,uSC,uPx,uCentro; uniform vec3 uSomb,uMeio,uLuz,uFrio,uQuente; uniform vec4 uEsp;
+      varying vec2 vUv; uniform sampler2D t,tB,tE; uniform float uTempo,uBrilho,uCor,uAspecto,uVel,uDano,uExp,uCinza; uniform vec2 uSirene,uSC,uPx,uCentro; uniform vec3 uSomb,uMeio,uLuz,uFrio,uQuente; uniform vec4 uEsp, uOnda;
       vec3 filme(vec3 c){ // curva ACES
         c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
       vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
@@ -103,10 +107,11 @@ export class Render {
         float l=dot(c,vec3(.2126,.7152,.0722)); c=c*uLuz+uSomb*(1.-c); c=pow(max(c,0.),1./uMeio); c*=mix(uFrio,uQuente,smoothstep(.02,.55,l)); // sombra fria, luz quente
         l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,uSC.x); return clamp((c-.18)*uSC.y+.18,0.,1.); }
       void main(){
+        vec2 U0=vUv; if (uOnda.w>0.) { vec2 o=(vUv-uOnda.xy)*vec2(uAspecto,1.); float r=length(o)+1e-4, k=(r-uOnda.z)/(.02+uOnda.z*.16); U0-=o/r/vec2(uAspecto,1.)*exp(-k*k)*uOnda.w; } // onda de choque: o ar comprimido entorta a imagem
         vec2 d=vUv-uCentro; float r2=dot(d*vec2(uAspecto,1.),d*vec2(uAspecto,1.))/max(1.,uAspecto*uAspecto*.6); vec3 c;
         float bo=uVel*smoothstep(.02,.42,r2);
-        if (bo>.002) { c=vec3(0.); float tw=0.; float ig=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); for (int i=0;i<7;i++) { float k=(float(i)+ig)/7.*bo; vec2 u=vUv-d*k; float ca=bo*.012; c+=vec3(texture2D(t,u-d*ca).r,texture2D(t,u).g,texture2D(t,u+d*ca).b); tw+=1.; } c/=tw; } else c=texture2D(t,vUv).rgb;
-        if (uBrilho>.5) c+=texture2D(tB,vUv).rgb*.145;
+        if (bo>.002) { c=vec3(0.); float tw=0.; float ig=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); for (int i=0;i<7;i++) { float k=(float(i)+ig)/7.*bo; vec2 u=U0-d*k; float ca=bo*.012; c+=vec3(texture2D(t,u-d*ca).r,texture2D(t,u).g,texture2D(t,u+d*ca).b); tw+=1.; } c/=tw; } else c=texture2D(t,U0).rgb;
+        if (uBrilho>.5) c+=texture2D(tB,U0).rgb*.145;
         c=filme(c*uExp);
         if (uEsp.z>0.) { // retrovisor
           vec2 p=(vUv-uEsp.xy)*uPx, b=uEsp.zw*uPx*.5, rr=vec2(b.y*.45); vec2 q=abs(p)-b+rr; float k=length(max(q,0.))+min(max(q.x,q.y),0.)-rr.x;
@@ -136,18 +141,22 @@ export class Render {
 
   passe(mat, alvo) { this.tela.material = mat; this.r.setRenderTarget(alvo); this.r.render(this.cenaTela, this.camTela); }
 
-  prepararReflexo(cam) {
-    const c = this.camReflexo, e = cam.matrixWorld.elements; const pos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), frente = new THREE.Vector3(-e[8], -e[9], -e[10]), cima = new THREE.Vector3(e[4], e[5], e[6]);
-    c.position.set(pos.x, -pos.y, pos.z); c.up.set(cima.x, -cima.y, cima.z);
-    c.lookAt(pos.x + frente.x, -(pos.y + frente.y), pos.z + frente.z); c.near = cam.near; c.far = cam.far; c.updateMatrixWorld(); c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
-    U.uReflexoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+  // O espelho é o plano da rua onde o olhar bate, com a inclinação dali: na ponte ele sobe e deita junto com a pista.
+  prepararReflexo(cam, plano) {
+    const c = this.camReflexo, e = cam.matrixWorld.elements, n = N1.set(0, plano ? Math.cos(plano.a) : 1, plano ? Math.sin(plano.a) : 0), p0 = P1.set(0, plano ? plano.y : 0, plano ? plano.z : 0);
+    const pos = V1.setFromMatrixPosition(cam.matrixWorld), frente = V2.set(-e[8], -e[9], -e[10]), cima = V3.set(e[4], e[5], e[6]), d = (pos.x - p0.x) * n.x + (pos.y - p0.y) * n.y + (pos.z - p0.z) * n.z;
+    c.position.copy(pos).addScaledVector(n, -2 * d); frente.addScaledVector(n, -2 * frente.dot(n)); c.up.copy(cima).addScaledVector(n, -2 * cima.dot(n)); c.lookAt(frente.add(c.position)); c.near = cam.near; c.far = cam.far; c.updateMatrixWorld();
+    const M = c.projectionMatrix.copy(cam.projectionMatrix); U.uReflexoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(M).multiply(c.matrixWorldInverse);
+    // corta o que está abaixo do espelho (da ponte, a rua lá embaixo não pode aparecer no reflexo): o plano de perto da câmera vira o próprio espelho
+    const w = CORTE.setFromNormalAndCoplanarPoint(n, p0).applyMatrix4(c.matrixWorldInverse), q = Q1.set(w.normal.x, w.normal.y, w.normal.z, w.constant), m = M.elements, k = 2 / (q.x * ((Math.sign(q.x) + m[8]) / m[0]) + q.y * ((Math.sign(q.y) + m[9]) / m[5]) - q.z + q.w * ((1 + m[10]) / m[14]));
+    m[2] = q.x * k; m[6] = q.y * k; m[10] = q.z * k + 1; m[14] = q.w * k; c.projectionMatrixInverse.copy(M).invert();
   }
 
   desenhar(cam, op = {}) {
     const r = this.r, ef = this.efeitos; r.info.reset(); this.quadro++;
-    U.uPbr.value = ef.pbr ? 1 : 0; U.uNormal.value = ef.normais ? 1 : 0; cam.updateMatrixWorld();
+    U.uPbr.value = ef.pbr ? 1 : 0; U.uNormal.value = ef.normais ? 1 : 0; U.uPassos.value = this.q.buraco; cam.updateMatrixWorld();
     const comSombra = ef.sombras && this.sombras; U.uMapaC.value.w = 0; if (comSombra) { this.sombras.usar(this.q.sombra); this.sombras.desenhar(r, cam); U.uMapaC.value.w = 0; } // o reflexo e o retrovisor ficam sem o mapa, para pesar menos
-    if (ef.reflexo) { this.prepararReflexo(cam); r.setRenderTarget(this.rtReflexo); r.clear(); r.render(this.cena, this.camReflexo); }
+    if (ef.reflexo) { this.prepararReflexo(cam, op.espelhoDaRua); r.setRenderTarget(this.rtReflexo); r.clear(); r.render(this.cena, this.camReflexo); }
     const esp = op.espelho && this.q.espelho;
     if (esp && (this.quadro % 2 || !this.temEspelho)) { U.uReflexoLiga.value = 0; r.setRenderTarget(this.rtEspelho); r.clear(); r.render(this.cena, this.camEspelho); this.temEspelho = true; }
     U.uReflexoLiga.value = ef.reflexo ? 1 : 0;

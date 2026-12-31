@@ -4,7 +4,7 @@ export const POSTE = { x: 7.3, y: 8.75, passo: 36 }; // um lado em 0, 36...; o o
 export const ENTRE_POSTES = POSTE.passo / 2;
 
 /** A câmera de sombra olha reto para baixo. tan = metade da abertura; perto e longe em metros. */
-export const LUZ_POSTE = { tan: 2, perto: 0.6, longe: 9.4 };
+export const LUZ_POSTE = { tan: 2, perto: 0.6, longe: 12 }; // longe: sobra para a descida da ponte
 
 /** Onde começa a conta dos postes à vista. z: câmera; sentido: 1 olhando para -z, -1 para +z. */
 export const referencia = (z, sentido) => sentido * (z / ENTRE_POSTES) + 1;

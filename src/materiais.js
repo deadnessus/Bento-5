@@ -2,10 +2,12 @@
 // para a rua ter postes "infinitos", faróis e sirenes sem pesar no celular.
 import * as THREE from 'three';
 import { POSTE, LUZ_POSTE } from './luzes.js';
+import { GLSL_PONTE } from './pista.js';
 
-export const NPL = 6;    // luzes pontuais (sirenes, lanterna, nitro)
+export const NPL = 8;    // luzes pontuais (lanterna, nitro, sirenes, bloqueio e as 2 das explosões)
 export const NFAROL = 3; // feixes (farol do jogador, das viaturas) e o holofote do helicóptero
 export const NSOMBRA = 12;
+export const NBURACO = 6, NMANCHA = 3; // buracos e manchas de queimado à vista
 export { POSTE, LUZ_POSTE };
 
 const v4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
@@ -20,6 +22,10 @@ export const U = {
   uFarolC: { value: v3(NFAROL) },
   uSombra: { value: v4(NSOMBRA) }, uSombraT: { value: v3(NSOMBRA) },
   uRuido: { value: null },
+  uPonteZ: { value: 1e5 },                       // o meio da ponte na cena
+  uBuraco: { value: v4(NBURACO) },               // x, z, raio e fundura (negativa: cratera seca, sem água)
+  uMancha: { value: v4(NMANCHA) },               // x, z, raio e calor (0 a 1) do asfalto queimado
+  uPassos: { value: 14 },                        // passos do raio dentro do buraco
   uPbr: { value: 1 },
   uNormal: { value: 1 },                         // liga o mapa de normais
   uMapa: { value: null },                        // mapa de sombras: um quadro com uma casa por luz (postes e depois os feixes)
@@ -90,36 +96,41 @@ uniform vec4 uFarol[${NFAROL}]; uniform vec4 uFarolD[${NFAROL}]; uniform vec3 uF
 uniform sampler2D uRuido;
 varying vec3 vMundo;
 ${GLSL_UTIL}
+${GLSL_PONTE}
 ${GLSL_SOMBRA}
 ${GLSL_RELEVO}
+vec3 pos_; // o ponto que recebe a luz: quase sempre a superfície; num buraco, o fundo dele
+// a pista da ponte tapa a luz dos postes para o que fica embaixo dela
+float livreDaPonte(vec3 p, vec3 D){ float h=alturaRua(p.z); if (h<.6 || p.y>h-.5) return 1.; return smoothstep(9.9,10.5,abs(p.x+D.x*(h-p.y)/max(D.y,.05))); }
 `;
 
 const LUZES = /* glsl */`
 {
-  IncidentLight lz; lz.visible = true; float nS = uMapaC.w; vec3 pS = vMundo + inverseTransformDirection(nonPerturbedNormal, viewMatrix)*.05;
+  IncidentLight lz; lz.visible = true; float nS = uMapaC.w; vec3 pS = pos_ + inverseTransformDirection(nonPerturbedNormal, viewMatrix)*.05;
   #define ACENDE(LV, COR) { lz.direction = normalize((viewMatrix*vec4(LV,0.)).xyz); lz.color = COR; RE_Direct(lz, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
   for (int l=0; l<2; l++) {
     float lado = l==0 ? 1. : -1., desl = l==0 ? 0. : ${(POSTE.passo / 2).toFixed(1)};
-    float k = floor((vMundo.z-desl)/${POSTE.passo.toFixed(1)});
+    float k = floor((pos_.z-desl)/${POSTE.passo.toFixed(1)});
     for (int i=0; i<2; i++) {
-      vec3 L = vec3(lado*${POSTE.x}, ${POSTE.y}, desl + ${POSTE.passo.toFixed(1)}*(k+float(i))) - vMundo;
+      float zP = desl + ${POSTE.passo.toFixed(1)}*(k+float(i)); vec3 L = vec3(lado*${POSTE.x}, ${POSTE.y}+alturaRua(zP), zP) - pos_;
       float d2 = dot(L,L); vec3 D = L*inversesqrt(d2);
       float a = smoothstep(.30,.92,D.y); // mais forte embaixo do poste, para a sombra ficar definida
       if (a>0.) {
-        if (nS>.5) a *= sombraPoste(pS-L-vMundo, 2.*(k+float(i))+float(l), nS);
+        a *= livreDaPonte(pos_, D)*SOMBRA_LOCAL(D);
+        if (nS>.5) a *= sombraPoste(pS-L-pos_, 2.*(k+float(i))+float(l), nS);
         ACENDE(D, uPoste*(a*sombraRua*860./(d2+4.)))
       }
     }
   }
   for (int i=0; i<${NPL}; i++) {
-    vec3 L = uPL[i].xyz - vMundo; float d2 = dot(L,L), r = uPL[i].w;
+    vec3 L = uPL[i].xyz - pos_; float d2 = dot(L,L), r = uPL[i].w;
     if (d2 < r*r) { float q = 1.-d2/(r*r); ACENDE(L, uPLc[i]*(q*q/(d2+.6))) }
   }
   for (int i=0; i<${NFAROL}; i++) if (uFarol[i].w > 0.) {
-    vec3 L = uFarol[i].xyz - vMundo; float d2 = dot(L,L);
+    vec3 L = uFarol[i].xyz - pos_; float d2 = dot(L,L);
     vec3 D = L*inversesqrt(d2); float c = dot(-D, uFarolD[i].xyz), b = uFarolD[i].w;
     float a = smoothstep(b, mix(b,1.,.65), c);
-    if (a>0.) { a *= a; if (nS>.5) a *= sombraFarol(i, pS, nS); ACENDE(D, uFarolC[i]*(a*uFarol[i].w/(d2+3.))) }
+    if (a>0.) { a *= a*SOMBRA_LOCAL(D); if (nS>.5) a *= sombraFarol(i, pS, nS); ACENDE(D, uFarolC[i]*(a*uFarol[i].w/(d2+3.))) }
   }
 }
 #include <lights_fragment_end>
@@ -141,8 +152,8 @@ export function iluminar(mat, t = {}) {
         vMundo = (modelMatrix*mundo_).xyz;
         ${t.vFim || ''}`);
     let f = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PARS}\n${t.fPars || ''}`)
-      .replace('#include <map_fragment>', `float sombraRua = 1.; vec3 nLocal = vec3(0.); float rug_ = roughness, met_ = metalness;\n#include <map_fragment>\n${t.fCor || ''}\nnLocal *= uNormal;`)
+      .replace('#include <common>', `#include <common>\n${PARS}\n${t.fPars || ''}\n#define SOMBRA_LOCAL(D) ${t.sombraLocal || '1.'}`)
+      .replace('#include <map_fragment>', `pos_ = vMundo; float sombraRua = 1.; vec3 nLocal = vec3(0.); float rug_ = roughness, met_ = metalness;\n#include <map_fragment>\n${t.fCor || ''}\nnLocal *= uNormal;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = rug_;`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = met_;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${t.fNormal || ''}`)

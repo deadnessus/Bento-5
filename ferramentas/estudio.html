@@ -19,7 +19,7 @@ const F = criarFrotas(), f = F[nome], M = new THREE.Matrix4(); cena.add(f.mesh, 
 f.zerar(); f.por(M.identity(), new THREE.Color(q.get('cor') || '#c8102e'), .1, 1, 1, .4); f.pronto(); F.rodas.zerar();
 const md = MODELOS[nome]; if (md && nome !== 'seda' && nome !== 'suv') md.eixos.forEach((z, e) => { for (const l of [1, -1]) { M.compose(new THREE.Vector3(l * md.bitola[e], md.roda[e], z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, l < 0 ? Math.PI : 0, 0)), new THREE.Vector3(md.larguraRoda[e], md.roda[e], md.roda[e])); F.rodas.por(M, new THREE.Color(1, 1, 1)); } });
 F.rodas.pronto();
-const cam = new THREE.PerspectiveCamera(30, innerWidth / 2 / (innerHeight / 2), .1, 100), D = nome === 'onibus' || nome === 'caminhao' ? 2.3 : 1;
+const cam = new THREE.PerspectiveCamera(30, innerWidth / 2 / (innerHeight / 2), .1, 100), D = { onibus: 2.3, caminhao: 2.3, tanque: 2.2, tambor: 0.3, cone: 0.28, cavalete: 0.45, estilhaco: 0.25 }[nome] || 1;
 r.setScissorTest(true); const W = innerWidth / 2, H = innerHeight / 2;
 [[5.5, 2.6, 7.5], [-6, 2.0, -7], [9.5, 1.6, .2], [0.01, 2.6, 9]].forEach(([x, y, z], i) => { cam.position.set(x * D, y * D, z * D); cam.lookAt(0, .55 * D, 0); r.setViewport((i % 2) * W, (i < 2 ? 1 : 0) * H, W, H); r.setScissor((i % 2) * W, (i < 2 ? 1 : 0) * H, W, H); r.render(cena, cam); });
 if (q.has('desenho')) { document.body.innerHTML = ''; document.body.append(f.pinceis.c); f.pinceis.c.style.width = '100%'; }

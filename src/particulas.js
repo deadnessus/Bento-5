@@ -1,9 +1,10 @@
 // Água levantada pelos pneus, fumaça, faíscas, chuva fina e os clarões das luzes. Tudo em poucas chamadas de desenho.
 import * as THREE from 'three';
 import { U } from './materiais.js';
+import { altura } from './pista.js';
 
 export class Particulas {
-  constructor(cena, max = 420) {
+  constructor(cena, max = 560) {
     this.max = max; this.i = 0; this.p = Array.from({ length: max }, () => ({ vida: 0 }));
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
@@ -13,13 +14,13 @@ export class Particulas {
       fragmentShader: 'varying vec2 q; varying vec4 vC; varying float vT; uniform sampler2D uRuido; void main(){ float r=dot(q,q); if(r>1.) discard; if (vT<0.) { gl_FragColor=vec4(vC.rgb*(1.-r),0.); return; } float n=texture2D(uRuido,q*.16+vT).g; float a=vC.a*(1.-r)*(1.-r)*smoothstep(.15,.8,n+.25*(1.-r)); gl_FragColor=vec4(vC.rgb*a,a); }' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.layers.set(1); cena.add(this.mesh);
   }
-  /** x, z na cena da rua (s em metros), v = velocidade no mundo. tipo: 'agua', 'fumaca', 'faisca' */
-  soltar(tipo, x, y, s, vx, vy, vs, tam, vida, cor, alfa) { const p = this.p[this.i = (this.i + 1) % this.max]; Object.assign(p, { tipo, x, y, s, vx, vy, vs, tam, vida, total: vida, cor, alfa, sem: Math.random() }); }
+  /** x, z na cena da rua (s em metros), y acima da rua, v = velocidade no mundo. tipo: 'agua', 'fumaca', 'faisca' */
+  soltar(tipo, x, y, s, vx, vy, vs, tam, vida, cor, alfa) { const p = this.p[this.i = (this.i + 1) % this.max]; Object.assign(p, { tipo, x, y: y + altura(s), s, vx, vy, vs, tam, vida, total: vida, cor, alfa, sem: Math.random() }); }
   andar(dt, base) {
     let n = 0;
     for (const p of this.p) {
       if (p.vida <= 0) continue; p.vida -= dt; if (p.vida <= 0) continue; const k = p.vida / p.total, fa = p.tipo === 'faisca';
-      p.x += p.vx * dt; p.y += p.vy * dt; p.s += p.vs * dt; if (fa) { p.vy -= 15 * dt; if (p.y < 0.03) { p.y = 0.03; p.vy *= -0.4; } } else { p.vy *= 1 - 1.6 * dt; p.vx *= 1 - 1.2 * dt; p.vs *= 1 - 2.2 * dt; p.tam += dt * (p.tipo === 'agua' ? 1.5 : 1.9); }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.s += p.vs * dt; if (fa) { p.vy -= 15 * dt; const chao = altura(p.s) + 0.03; if (p.y < chao) { p.y = chao; p.vy *= -0.4; } } else { p.vy *= 1 - 1.6 * dt; p.vx *= 1 - 1.2 * dt; p.vs *= 1 - 2.2 * dt; p.tam += dt * (p.tipo === 'agua' ? 1.5 : 1.9); }
       this.a.setXYZW(n, p.x, p.y, -(p.s - base), p.tam); const al = p.alfa * (fa ? k : Math.min(1, (1 - k) * 8) * k); this.b.setXYZW(n, p.cor[0] * (fa ? al : 1), p.cor[1] * (fa ? al * k : 1), p.cor[2] * (fa ? al * k : 1), al); this.c.setXYZW(n, p.vx, p.vy, -p.vs, fa ? -1 : p.sem); n++;
     }
     this.g.instanceCount = n; this.mesh.visible = n > 0; this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;

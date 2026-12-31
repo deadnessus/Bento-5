@@ -6,7 +6,7 @@ import { U, NFAROL } from './materiais.js';
 import { POSTE, LUZ_POSTE, ENTRE_POSTES, referencia, posteNaVista, casaDoPoste } from './luzes.js';
 import { geometriaSombra } from './carros.js';
 
-const TIPOS = ['esporte', 'policia', 'seda', 'suv', 'onibus', 'caminhao'];
+const TIPOS = ['esporte', 'policia', 'seda', 'suv', 'onibus', 'caminhao', 'tanque', 'tambor', 'cone', 'cavalete'];
 const FEIXE = [{ perto: 0.5, longe: 110 }, { perto: 0.5, longe: 70 }, { perto: 8, longe: 62 }];
 const FS = 'void main(){ gl_FragColor=vec4(1.); }';
 
@@ -41,7 +41,7 @@ export class Sombras {
   // Só as peças baixas e perto da rua fazem sombra (mureta, bancos, quiosques, guarda-sóis, marquises).
   indexar() {
     const L = this.mundo.L, a = L.peca.mesh.instanceMatrix.array, mt = L.peca.at.iMat.array; this.fixas = [];
-    for (let i = 0; i < L.peca.n; i++) { const k = i * 16, h = a[k + 5], y = a[k + 13]; if (mt[i * 3 + 2] > 0 || Math.abs(a[k + 12]) > 24 || y - h / 2 > 7.5 || y + h / 2 < 0.1) continue; this.fixas.push(['peca', k, a[k + 14], (Math.abs(a[k + 10]) + Math.abs(a[k + 2])) / 2]); }
+    for (let i = 0; i < L.peca.n; i++) { const k = i * 16, h = a[k + 5], y = a[k + 13]; if (mt[i * 3 + 2] > 0 || Math.abs(a[k + 12]) > 24) continue; const chao = this.mundo.alturaEm(a[k + 14]); if (y - h / 2 > chao + 7.5 || y + h / 2 < chao + 0.1) continue; this.fixas.push(['peca', k, a[k + 14], (Math.abs(a[k + 10]) + Math.abs(a[k + 2])) / 2]); }
     for (const t of ['poste', 'palmeira']) { const b = L[t].mesh.instanceMatrix.array; for (let i = 0; i < L[t].n; i++) this.fixas.push([t, i * 16, b[i * 16 + 14], t === 'poste' ? 0.2 : 3]); }
     this.base = this.mundo.base; for (const c of this.casas) c.chave = null;
   }
@@ -53,7 +53,7 @@ export class Sombras {
   carros(c, z0, z1) {
     let total = 0;
     for (const t of TIPOS) {
-      const f = this.F[t], de = f.mesh.instanceMatrix.array, m = c.carros[t], para = m.instanceMatrix.array, meio = t === 'onibus' ? 6 : t === 'caminhao' ? 4.5 : 2.4; let n = 0;
+      const f = this.F[t], de = f.mesh.instanceMatrix.array, m = c.carros[t], para = m.instanceMatrix.array, meio = t === 'onibus' ? 6 : t === 'caminhao' || t === 'tanque' ? 4.6 : 2.4; let n = 0;
       for (let i = 0; i < f.n && n < 12; i++) { const k = i * 16, z = de[k + 14]; if (z + meio < z0 || z - meio > z1 || de[k + 13] < -5) continue; const o = n++ * 16; for (let e = 0; e < 16; e++) para[o + e] = de[k + e]; }
       m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; total += n;
     }
@@ -67,11 +67,11 @@ export class Sombras {
       const m = posteNaVista(ref, sg, i), c = this.casas[casaDoPoste(m, postes)], z = m * ENTRE_POSTES;
       this.fixar(c, m, z - 17.5, z + 17.5); const tem = this.carros(c, z - 17, z + 17) > 0;
       if (!c.sujo && !tem && !c.tinha) continue; // nada mudou: aproveita o mapa do quadro anterior
-      c.cam.position.set((m % 2 ? -1 : 1) * POSTE.x, POSTE.y, z); c.cam.up.set(0, 0, -1); c.cam.lookAt(c.cam.position.x, 0, z); c.tinha = tem; this.casa(r, c, casa);
+      c.cam.position.set((m % 2 ? -1 : 1) * POSTE.x, POSTE.y + this.mundo.alturaEm(z), z); c.cam.up.set(0, 0, -1); c.cam.lookAt(c.cam.position.x, -99, z); c.tinha = tem; this.casa(r, c, casa);
     }
     for (let i = 0; i < NFAROL; i++) {
       const p = U.uFarol.value[i], d = U.uFarolD.value[i], c = this.casas[postes + i], N = U.uFarolN.value[i]; if (p.w <= 0) { N.set(0, 0); continue; } const f = FEIXE[i], alto = i === 2;
-      if (alto) { const z = p.z - (d.z / d.y) * p.y; this.fixar(c, Math.floor(z / 8), Math.floor(z / 8) * 8 - 12, Math.floor(z / 8) * 8 + 20); this.carros(c, z - 14, z + 14); } else { const k = Math.floor(p.z / 8); this.fixar(c, k, k * 8 - f.longe, k * 8 + 8); this.carros(c, p.z - f.longe, p.z - f.perto); }
+      if (alto) { const z = p.z - (d.z / d.y) * (p.y - this.mundo.alturaEm(p.z)); this.fixar(c, Math.floor(z / 8), Math.floor(z / 8) * 8 - 12, Math.floor(z / 8) * 8 + 20); this.carros(c, z - 14, z + 14); } else { const k = Math.floor(p.z / 8); this.fixar(c, k, k * 8 - f.longe, k * 8 + 8); this.carros(c, p.z - f.longe, p.z - f.perto); }
       c.cam.fov = Math.acos(d.w) * 2.08 * 180 / Math.PI; c.cam.updateProjectionMatrix(); c.cam.position.set(p.x, p.y, p.z); c.cam.up.set(0, alto ? 0 : 1, alto ? -1 : 0); c.cam.lookAt(p.x + d.x, p.y + d.y, p.z + d.z); this.casa(r, c, casa);
       U.uFarolM.value[i].multiplyMatrices(c.cam.projectionMatrix, c.cam.matrixWorldInverse); N.set(f.perto, f.longe);
     }
