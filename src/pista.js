@@ -58,6 +58,9 @@ export const beiraDaIlha = (s) => { const i = ilha(s); return i > 0 ? Math.min(i
 /** O ponto x como se a rua fosse a da fuga: 0 no meio, 7,24 na linha branca da beira. */
 export function emBase(x, s) { if (P === FUGA) return x; const a = Math.max(0, Math.abs(x) - ilha(s)), h = P.HW + 0.24; return (x < 0 ? -1 : 1) * (a < h ? (a * 7.24) / h : a - h + 7.24); }
 export const nFaixas = () => P.porLado * 2;
+/** Meia largura da rua e quantas faixas ela ganha com esse tanto de pilotos: de 4 a 8 faixas. */
+const meiaPara = (pilotos) => 7 + ((Math.min(16, Math.max(4, pilotos)) - 4) * 7) / 12;
+export const larguraPara = (pilotos) => 2 * Math.max(2, Math.round(meiaPara(pilotos) / 3.7));
 /** O meio da faixa i (0 é a da esquerda). */
 export function faixa(i, s) { const n = P.porLado, d = i >= n; return (d ? 1 : -1) * (ilha(s) + ((d ? i - n : n - 1 - i) + 0.5) * P.w); }
 /** Para onde a faixa aponta quando a rua se abre: metros para o lado a cada metro que anda. */
@@ -81,7 +84,7 @@ const PARES = [['Rua das Caixas', 'Rua do Atalho'], ['Rua do Canal', 'Rua do Mus
  * A mesma semente e o mesmo número de pilotos dão sempre a mesma pista, em qualquer aparelho.
  */
 export function criarPista(semente, pilotos = 8) {
-  const r = sorteador(semente * 31 + 7), n = Math.min(16, Math.max(4, pilotos)), HW = 7 + ((n - 4) * 7) / 12, porLado = Math.max(2, Math.round(HW / 3.7)); // de 4 a 8 faixas: cada piloto a mais alarga a rua
+  const r = sorteador(semente * 31 + 7), HW = meiaPara(pilotos), porLado = larguraPara(pilotos) / 2; // de 4 a 8 faixas: cada piloto a mais alarga a rua
   const V = CORRIDA.volta * C, M = V / 2, l0 = CORRIDA.largada, F = MEIA + 26, G = CURVA.rampa; // M: o tamanho de meia volta
   const p = { corrida: true, semente, pilotos, volta: V, voltas: CORRIDA.voltas, E: HW - 7, HW, porLado, w: HW / porLado, ilhas1: [], curvas1: [], ilhas: [], curvas: [], ruas: [], largada: l0, chegada: l0 + V * CORRIDA.voltas, box: { cada: CORRIDA.volta, primeira: CORRIDA.box } };
   const entre = (a, b) => a + (b - a) * r(), comp = (ang, raio) => Math.abs(ang) * raio + G, meiaVolta = []; const curva = (a, ang, raio) => { const b = a + comp(ang, raio); meiaVolta.push({ a, b, k: Math.sign(ang) / raio }); return b; };

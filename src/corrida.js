@@ -288,6 +288,6 @@ export function receberAcontecimento(j, [tipo, de, s, x, alvo, v]) {
   const c = j.corredores[de]; if (!c || !c.remoto) return; s /= 10; x /= 100;
   if (tipo <= 2) novoTiro(j, { tipo: tipo === 1 ? 'foguete' : 'tiro', dono: de, s, x, y: 0.7, v: v / 10, vx: 0, alvo, vida: tipo === 1 ? ARMA.foguete.vida : ARMA.tiros.vida }); else if (tipo <= 4) novoTiro(j, { tipo: tipo === 3 ? 'bomba' : 'oleo', dono: de, s, x, y: 0, v: 0, vx: 0, alvo: -1, vida: ARMA[tipo === 3 ? 'bomba' : 'oleo'].vida });
   else if (tipo === 5 || tipo === 6) { const arma = ['tiro', 'foguete', 'bomba', 'oleo'][v] || 'tiro'; for (const t of j.tiros) if (t.tipo !== 'oleo' && Math.abs(t.s - c.s) < 9 && Math.abs(t.x - c.x) < 3) t.fim = true; if (arma !== 'oleo') j.eventos.push({ tipo: 'explosao', s: c.s, x: c.x, forca: tipo === 6 ? 0.3 : arma === 'bomba' ? 0.8 : 0.45, motivo: arma }); j.eventos.push(tipo === 5 ? { tipo: 'acertou', id: de, dono: alvo, arma, meu: false, fui: alvo === j.id } : { tipo: 'defendeu', id: de, dono: alvo, meu: false }); }
-  else if (tipo === 7) cruzar(j, c, alvo / 100);
+  else if (tipo === 7 && alvo > 0) cruzar(j, c, alvo / 100);
 }
 export { limiteDaBatida, pista };

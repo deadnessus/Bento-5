@@ -207,7 +207,7 @@ form{display:grid;gap:12px;margin:0}
 #sala-lista li,#chegada-lista li{display:flex;align-items:center;gap:9px;border-top:2px solid #ffffff30;padding:8px 2px 5px;font-weight:800;line-height:1.1;min-width:0}
 #sala-lista i,#chegada-lista i{flex:none;width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px #fff;margin-top:-3px}
 #sala-lista span,#chegada-lista span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#sala-lista small{font-size:13px;opacity:.85;flex:none}
+#sala-lista small{display:block;font-size:13px;opacity:.85}
 #sala-bots{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:800;line-height:1.15}#sala-bots small{display:block;font-weight:600;font-size:14px;opacity:.85}
 #chegada-tempo{font-weight:900;font-size:clamp(56px,17vw,76px);line-height:.8;letter-spacing:-.03em;padding-top:.12em;color:var(--amarelo)}
 #chegada-recorde{font-weight:800}#chegada-recorde:empty{display:none}

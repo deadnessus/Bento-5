@@ -19,6 +19,7 @@ import { Marcas } from './marcas.js';
 import { Painel } from './painel.js';
 import { ICONES } from './icones.js';
 import { Gravador, cameraDeTV } from './replay.js';
+import { Online } from './sala.js';
 
 const $ = (id) => document.getElementById(id), corpo = document.body, params = new URLSearchParams(location.search);
 const mix = (a, b, t) => a + (b - a) * t, limitar = (v, a, b) => Math.min(b, Math.max(a, v)), suave = (t) => t * t * (3 - 2 * t);
@@ -51,7 +52,7 @@ async function comecar() {
   part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena); contato = new SombraDeContato(cena, NSOMBRA); ex = new Explosoes(cena, F, part, clarao); marcas = new Marcas(cena); bandeiras = fazerBandeiras();
   aplicarPreferencias(); cenaDoMenu(); ajustar(); aquecer(); requestAnimationFrame(quadro);
   b.textContent = 'Fugir'; b.disabled = $('btn-corrida').disabled = false; estado = estado === 'carregando' ? 'menu' : estado; atualizarRecorde();
-  window.__pilotar = pilotar; window.__acost = acostamento; window.__reta = { get j() { return j; }, set j(v) { j = v; }, R, cam, mundo, arsenal, correr, passar: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) simular(dt); }, ver, F, get estado() { return estado; }, camera, U, hud, som, salvo, ex, rec, marcas, painel, jogar, verReplay, simular, mostrar, get fita() { return fita; } };
+  window.__pilotar = pilotar; window.__acost = acostamento; window.__reta = { get j() { return j; }, set j(v) { j = v; }, R, cam, mundo, arsenal, correr, online, passar: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) simular(dt); }, ver, F, get estado() { return estado; }, camera, U, hud, som, salvo, ex, rec, marcas, painel, jogar, verReplay, simular, mostrar, get fita() { return fita; } };
 }
 
 // Desenha uma vez cada tipo de carro embaixo do chão: as texturas já ficam prontas e o jogo não dá travadinha depois.
@@ -87,11 +88,12 @@ function jogar() {
 function correr(op = {}) {
   som.iniciar(); som.silencio(false); som.ligar(salvo.som); fita = null; $('replay').hidden = true;
   j = criarCorrida(op.semente || (1 + Math.random() * 1e8) | 0, { pilotos: salvo.pilotos, cor: salvo.cor, ...ajustes(), ...op }); if (op.rede) j.rede = []; mundo.trocar(); ex.limpar(); marcas.limpar(j.s); rec.limpar(); mola.y = mola.v = 0; chama = 0; clima(1); arsenal.de = null;
-  estado = 'jogo'; modo('jogo corrida'); mostrar(null); camera.modo = 'corrida'; camera.t = 0; dano = 0; tremor = 0; R.mFim.uniforms.uCinza.value = 0; hud.limpar(); document.activeElement?.blur(); ultimo = 0; controles.soltar();
+  estado = 'jogo'; modo('jogo corrida'); mostrar(null); camera.modo = 'corrida'; camera.t = 0; dano = 0; tremor = 0; R.mFim.uniforms.uCinza.value = 0; hud.limpar(); document.activeElement?.blur(); ultimo = 0; controles.soltar(); return j;
 }
-function pausar() { if (estado !== 'jogo') return; estado = 'pausa'; modo(comCorrida('pausa')); mostrar('tela-pausa'); som.silencio(true); controles.soltar(); }
+function pausar() { if (estado !== 'jogo') return; estado = 'pausa'; $('pausa-texto').hidden = !j.rede; $('pausa-titulo').textContent = j.rede ? 'A corrida continua!' : 'Pausado'; modo(comCorrida('pausa')); mostrar('tela-pausa'); som.silencio(true); controles.soltar(); }
 function continuar() { if (estado !== 'pausa') return; estado = 'jogo'; modo(comCorrida('jogo')); mostrar(null); som.silencio(false); ultimo = 0; }
-function sair() { $('replay').hidden = true; estado = 'menu'; modo('menu'); mostrar('tela-menu'); som.silencio(true); R.mFim.uniforms.uCinza.value = 0; cenaDoMenu(); mundo.base = null; atualizarRecorde(); }
+function sair() { online.largar(); irParaOMenu(); }
+function irParaOMenu() { $('replay').hidden = true; estado = 'menu'; modo('menu'); mostrar('tela-menu'); som.silencio(true); R.mFim.uniforms.uCinza.value = 0; cenaDoMenu(); mundo.base = null; atualizarRecorde(); }
 function pego() {
   estado = 'pego'; fimT = 0; modo('fim'); controles.soltar(); camera.modo = 'pego'; camera.t = 0; camera.de = { p: cam.position.clone(), q: cam.quaternion.clone(), s: j.s };
   // as viaturas que faltam chegam para fechar o cerco
@@ -109,6 +111,7 @@ function chegou() {
   $('chegada-voltas').textContent = `Voltas: ${j.tempos.map(textoDoTempo).join(' · ')}`; hud.ant = {};
 }
 function listaDaChegada() {
+  const q = online.botaoDaChegada() || { texto: 'Correr de novo', pode: true }; hud.por('denovo', q.texto, (v) => { $('btn-correr-de-novo').textContent = v; $('btn-correr-de-novo').disabled = !q.pode; });
   const L = j.ordem || j.corredores, k = L.map((c) => `${c.id}:${c.chegou ? 1 : 0}`).join() + j.encerrou; if (hud.ant.lista === k) return; hud.ant.lista = k;
   $('chegada-lista').replaceChildren(...L.map((c, i) => { const li = document.createElement('li'), b = document.createElement('b'), q = document.createElement('i'), s = document.createElement('span'), e = document.createElement('em'); b.textContent = `${i + 1}º`; q.style.setProperty('--c', corDe(c)); s.textContent = c.nome; e.textContent = c.chegou ? textoDoTempo(c.chegou) : j.encerrou ? 'não chegou' : 'correndo'; if (c === j) li.className = 'eu'; li.append(b, q, s, e); return li; })); const eu = $('chegada-lista').querySelector('.eu'); if (eu) $('chegada-lista').scrollTop = eu.offsetTop - $('chegada-lista').offsetTop - $('chegada-lista').clientHeight / 2;
 }
@@ -173,6 +176,7 @@ const AVISOS = {
   // só na corrida
   contagem: (e) => [String(e.n), 1, 'conta'], ja: () => ['Já!', 1, 'conta'], volta: (e) => (e.falta === 1 ? ['Última volta!', 1] : e.falta > 1 ? [`Volta ${e.n}: ${textoDoTempo(e.tempo)}`, 1] : null), lugar: (e) => (e.para === 1 && j.t > 6 && !j.chegou ? ['Você está em primeiro!', 0] : null),
   acertou: (e) => (e.meu ? [e.dono === j.id ? 'Você caiu na sua armadilha!' : e.dono < 0 ? 'O fogo te pegou!' : `${nomeDe(e.dono)} te acertou!`, 1] : e.fui ? [`Acertou ${nomeDe(e.id)}!`, 1] : null), defendeu: (e) => (e.meu ? ['O escudo te salvou!', 1] : e.dono === j.id ? [`${nomeDe(e.id)} se defendeu!`, 0] : null),
+  saiu: (e) => [`${nomeDe(e.id)} saiu: um bot assumiu`, 0], reentrou: (e) => [`${nomeDe(e.id)} voltou`, 0],
   guincho: () => ['O guincho está vindo', 1], voltou: () => ['De volta à rua!', 0], chegada: (e) => (e.meu ? null : [`${nomeDe(e.id)} chegou em ${j.corredores[e.id].lugar}º`, 0]),
 };
 const nomeDe = (id) => j.corredores?.[id]?.nome || 'Alguém';
@@ -205,7 +209,7 @@ function cair(c, dt) { if (c.ar > 0) { c.vy = (c.vy || 0) - 15 * dt; c.ar = Math
 function simular(dt) {
   relogio += dt; U.uTempo.value = relogio; if (estado !== 'replay' && j.trava < 0.5) girando += (j.v / 0.34) * dt;
   if (estado === 'replay') passarFita(dt); else if (j.vitrine) { j.s += j.v * dt; for (const p of j.policias) { p.s += j.v * dt; p.x += Math.sin(relogio * 0.7 + p.fase * 3) * 0.004; } if (j.s > 144 * 50 + 100) { j.s -= 144 * 36; for (const p of j.policias) p.s -= 144 * 36; } } else if (estado === 'jogo' || (j.corrida && (estado === 'chegada' || estado === 'pausa'))) { // na corrida online a pausa não para os outros, e depois da chegada eles continuam
-    const e = estado !== 'jogo' ? { dir: 0 } : params.has('robo') && window.__piloto ? window.__piloto(j) : controles.ler(); j.ent = e; let r = dt; while (r > 1e-5 && !j.fim) { const h = Math.min(r, 1 / 60); (j.corrida ? passoCorrida : passo)(j, h, e); e.sobe = e.desce = e.item = false; r -= h; } tratarEventos(dt); if (estado === 'chegada') { fimT += dt; if (fimT > 1.5) { if ($('tela-chegada').hidden) { mostrar('tela-chegada'); $('btn-correr-de-novo').focus({ preventScroll: true }); } listaDaChegada(); } }
+    const e = estado !== 'jogo' ? { dir: 0 } : params.has('robo') && window.__piloto ? window.__piloto(j) : controles.ler(); j.ent = e; let r = dt; while (r > 1e-5 && !j.fim) { const h = Math.min(r, 1 / 60); (j.corrida ? passoCorrida : passo)(j, h, e); e.sobe = e.desce = e.item = false; r -= h; } online.passo(dt); tratarEventos(dt); if (estado === 'chegada') { fimT += dt; if (fimT > 1.5) { if ($('tela-chegada').hidden) { mostrar('tela-chegada'); $('btn-correr-de-novo').focus({ preventScroll: true }); } listaDaChegada(); } }
   } else if (estado === 'pego' || estado === 'fim') {
     fimT += dt; const k = suave(limitar(fimT / 2.0, 0, 1)); j.v = Math.max(0, j.v - Math.max(12, j.v * 1.7) * dt); j.freando = true; j.usandoNitro = j.acelerando = false; j.deriva = j.trava = limitar(j.v / 12, 0, 1); j.patina = 0; j.motor.rpm = mix(j.motor.rpm, 950, 1 - Math.exp(-3 * dt)); j.giro = mix(j.giro, -0.32, 1 - Math.exp(-2.2 * dt)); j.x = mix(j.x, limitar(j.x, -3.4, 3.4), 1 - Math.exp(-2 * dt)); j.s += j.v * dt; j.susp.p = mix(j.susp.p, j.v > 1 ? -9 : 0, 1 - Math.exp(-7 * dt)); j.susp.r = mix(j.susp.r, 0, 1 - Math.exp(-6 * dt));
     for (const c of j.transito) { c.v = Math.max(0, c.v - 7 * dt); if (c.s > j.s - 2 && Math.abs(c.s - j.s) < 14) c.s += (14 - Math.abs(c.s - j.s)) * dt * 2; c.s += c.v * dt; }
@@ -441,7 +445,7 @@ $('btn-fugir').onclick = jogar; $('btn-de-novo').onclick = jogar; $('btn-pausar'
 $('btn-som').onclick = () => { salvo.som = !salvo.som; guardar(); som.ligar(salvo.som); pintarBotoes(); };
 for (const id of ['btn-graficos', 'btn-graficos-pausa']) $(id).onclick = () => { voltaGraficos = id === 'btn-graficos' ? 'tela-menu' : 'tela-pausa'; mostrar('tela-graficos'); };
 $('btn-camera').onclick = () => { trocarCamera(); $('btn-camera').blur(); };
-$('btn-corrida').onclick = () => mostrar('tela-corrida'); $('btn-corrida-volta').onclick = () => mostrar('tela-menu'); $('btn-correr').onclick = () => correr(); $('btn-correr-de-novo').onclick = () => correr(); $('btn-chegada-menu').onclick = sair;
+$('btn-corrida').onclick = () => mostrar('tela-corrida'); $('btn-corrida-volta').onclick = () => mostrar('tela-menu'); $('btn-correr').onclick = () => correr(); $('btn-correr-de-novo').onclick = () => { const q = online.botaoDaChegada(); if (q && !q.sozinho) online.voltarParaSala(); else { online.largar(); correr(); } }; $('btn-chegada-menu').onclick = sair;
 document.querySelectorAll('[data-pilotos]').forEach((b) => { b.onclick = () => { salvo.pilotos = +b.dataset.pilotos; guardar(); pintarBotoes(); }; });
 $('btn-carro').onclick = () => mostrar('tela-carro'); $('btn-carro-pronto').onclick = () => mostrar('tela-menu'); $('btn-replay').onclick = verReplay; $('btn-replay-sair').onclick = fecharReplay;
 const mudarCarro = () => { guardar(); pintarBotoes(); marcarEspelho(); if (estado === 'menu') { const s = j.s; cenaDoMenu(); const d = s - j.s; j.s += d; for (const p of j.policias) p.s += d; } };
@@ -453,4 +457,5 @@ document.querySelectorAll('[data-efeito]').forEach((b) => { b.onclick = () => { 
 addEventListener('resize', () => R && ajustar());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); som.suspender(true); } else som.suspender(false); });
 $('tela').addEventListener('webglcontextlost', (e) => { e.preventDefault(); pausar(); });
+const online = new Online({ mostrar, correr, menu: irParaOMenu, alerta, salvo, cores: CORES.map((c) => c[1]) }); online.ligarBotoes();
 comecar().catch(erro);
