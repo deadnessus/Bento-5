@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { POSTE, LUZ_POSTE } from './luzes.js';
 import { GLSL_PONTE } from './pista.js';
+import { ACOSTAMENTO, TRILHO, BARREIRA, BOX } from './config.js';
 
 export const NPL = 8;    // luzes pontuais (lanterna, nitro, sirenes, bloqueio e as 2 das explosões)
 export const NFAROL = 3; // feixes (farol do jogador, das viaturas) e o holofote do helicóptero
@@ -22,7 +23,13 @@ export const U = {
   uFarolC: { value: v3(NFAROL) },
   uSombra: { value: v4(NSOMBRA) }, uSombraT: { value: v3(NSOMBRA) },
   uRuido: { value: null },
-  uPonteZ: { value: 1e5 },                       // o meio da ponte na cena
+  uPonteZ: { value: new THREE.Vector2(1e5, 1e5) }, // o meio das duas pontes à vista na cena
+  uLugar: { value: new THREE.Vector3(0, 0, 1e5) }, // bloco do acostamento e trecho da cidade no zero da cena; meio do box
+  uTrilho: { value: Array.from({ length: TRILHO.tiras }, () => 0) }, // borracha (+) e pedrisco (-) em cada tira da rua
+  uAmasso: { value: v3(BARREIRA.max) },          // batidas na barreira: z, lado e fundura
+  uChuva: { value: 0 }, uMolhado: { value: 1 },                        // 0: asfalto seco; 1: encharcado
+  uSolD: { value: new THREE.Vector3(-0.50, 0.27, -0.82).normalize() }, uSolC: { value: new THREE.Vector3() }, uSol: { value: 0 }, // sol: direção, cor e quanto dele ainda há
+  uSolM: { value: new THREE.Matrix4() }, uSolN: { value: 0 }, // mapa de sombra do sol
   uBuraco: { value: v4(NBURACO) },               // x, z, raio e fundura (negativa: cratera seca, sem água)
   uMancha: { value: v4(NMANCHA) },               // x, z, raio e calor (0 a 1) do asfalto queimado
   uPassos: { value: 14 },                        // passos do raio dentro do buraco
@@ -35,6 +42,18 @@ export const U = {
   uPerto: { value: new THREE.Vector4(0, 0, 0, 0) },  // câmera do jogo: carro colado nela fica transparente
   uReflexo: { value: null }, uReflexoM: { value: new THREE.Matrix4() }, uReflexoLiga: { value: 1 }, uReflexoMip: { value: 5 },
 };
+
+// Onde fica cada coisa na rua: acostamento (0 zebra, 1 grama, 2 brita) e se o sol chega (na orla sim; no centro, os prédios tapam).
+export const GLSL_LUGAR = /* glsl */`
+uniform vec3 uLugar, uSolD, uSolC; uniform float uSol, uSolN; uniform mat4 uSolM;
+const int ACOST[${ACOSTAMENTO.desenho.length}] = int[${ACOSTAMENTO.desenho.length}](${[...ACOSTAMENTO.desenho].map((c) => 'zgb'.indexOf(c)).join(',')});
+int acostamento(float z){ if (alturaRua(z)>.02 || abs(z-uLugar.z)<${(BOX.meio + 12).toFixed(1)}) return 0; return ACOST[int(mod(floor(-z/${ACOSTAMENTO.bloco.toFixed(1)})+uLugar.x,${ACOSTAMENTO.desenho.length}.)+.5)]; }
+float solAqui(vec3 p){ float t=mod(-p.z/144.+uLugar.y,12.); return mix(smoothstep(16.,44.,p.y), 1., smoothstep(-.01,.05,t)*(1.-smoothstep(6.6,6.95,t))+smoothstep(11.96,12.,t)); }
+`;
+/** A barreira amassada: empurra para fora os pontos perto de cada batida. m: onde o ponto está na cena; ex: tamanho do eixo x da cópia. */
+export const GLSL_AMASSO = /* glsl */`uniform vec3 uAmasso[${BARREIRA.max}];
+float amasso(vec3 m){ float d=0.; for (int i=0;i<${BARREIRA.max};i++) if (uAmasso[i].z>0. && m.x*uAmasso[i].y>0.) { float k=(m.z-uAmasso[i].x)/2.1; d=max(d,uAmasso[i].z*exp(-k*k)); } return d*sign(m.x); }
+`;
 
 export const GLSL_UTIL = /* glsl */`
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
@@ -67,6 +86,12 @@ float sombraFarol(int i, vec3 p, float n){
 }
 `;
 
+export const GLSL_SOMBRA_SOL = /* glsl */`
+float sombraSol(vec3 p, float n){
+  if (uSolN<.5) return 1.; vec4 c=uSolM*vec4(p,1.); vec2 u=abs(c.xy); float e=max(u.x,u.y); if (e>.99 || c.z>.999) return 1.;
+  return mix(1., casaDoMapa(int(uMapaC.z+.5)+${NFAROL}, c.xy*.5+.5, c.z*.5+.5-.0016, n), smoothstep(.99,.86,e));
+}`;
+
 // Relevo de um mapa de normais (n = xy do mapa, de -1 a 1) numa superfície com coordenadas uv, sem precisar de tangentes na malha.
 const GLSL_RELEVO = /* glsl */`
 vec3 relevo(vec3 N, vec3 P, vec2 uv, vec2 n){
@@ -97,18 +122,21 @@ uniform sampler2D uRuido;
 varying vec3 vMundo;
 ${GLSL_UTIL}
 ${GLSL_PONTE}
+${GLSL_LUGAR}
 ${GLSL_SOMBRA}
+${GLSL_SOMBRA_SOL}
 ${GLSL_RELEVO}
 vec3 pos_; // o ponto que recebe a luz: quase sempre a superfície; num buraco, o fundo dele
 // a pista da ponte tapa a luz dos postes para o que fica embaixo dela
-float livreDaPonte(vec3 p, vec3 D){ float h=alturaRua(p.z); if (h<.6 || p.y>h-.5) return 1.; return smoothstep(9.9,10.5,abs(p.x+D.x*(h-p.y)/max(D.y,.05))); }
+float livreDaPonte(vec3 p, vec3 D){ float h=alturaRua(p.z); if (h<.6 || p.y>h-.5) return 1.; return smoothstep(15.2,15.8,abs(p.x+D.x*(h-p.y)/max(D.y,.05))); }
 `;
 
 const LUZES = /* glsl */`
 {
   IncidentLight lz; lz.visible = true; float nS = uMapaC.w; vec3 pS = pos_ + inverseTransformDirection(nonPerturbedNormal, viewMatrix)*.05;
   #define ACENDE(LV, COR) { lz.direction = normalize((viewMatrix*vec4(LV,0.)).xyz); lz.color = COR; RE_Direct(lz, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
-  for (int l=0; l<2; l++) {
+  if (uSol>.01) { float a = dot(uSolD, inverseTransformDirection(nonPerturbedNormal, viewMatrix)) > -.1 ? solAqui(pos_) : 0.; if (a>.01) { a *= SOMBRA_LOCAL(uSolD)*mix(1.,sombraRua,.6); if (nS>.5) a *= sombraSol(pS, nS); ACENDE(uSolD, uSolC*a) } }
+  if (uPoste.r>.02) for (int l=0; l<2; l++) {
     float lado = l==0 ? 1. : -1., desl = l==0 ? 0. : ${(POSTE.passo / 2).toFixed(1)};
     float k = floor((pos_.z-desl)/${POSTE.passo.toFixed(1)});
     for (int i=0; i<2; i++) {

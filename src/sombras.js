@@ -1,4 +1,4 @@
-// Mapa de sombras: a cena vista de cada luz (postes perto, farol do jogador, farol da viatura e holofote do helicóptero),
+// Mapa de sombras: a cena vista de cada luz (postes perto, farol do jogador, farol da viatura, holofote do helicóptero e o sol),
 // guardando só a distância até a primeira coisa no caminho. Depois, cada ponto da rua pergunta ao mapa se a luz chega nele.
 // Todas as luzes dividem um quadro só, em casas. Os carros entram com formas simples (geometriaSombra), que são leves.
 import * as THREE from 'three';
@@ -6,7 +6,8 @@ import { U, NFAROL } from './materiais.js';
 import { POSTE, LUZ_POSTE, ENTRE_POSTES, referencia, posteNaVista, casaDoPoste } from './luzes.js';
 import { geometriaSombra } from './carros.js';
 
-const TIPOS = ['esporte', 'policia', 'seda', 'suv', 'onibus', 'caminhao', 'tanque', 'tambor', 'cone', 'cavalete'];
+const TIPOS = ['esporte', 'policia', 'seda', 'suv', 'onibus', 'caminhao', 'tanque', 'tambor', 'cone', 'cavalete'], NLUZ = NFAROL + 1; // a última casa é a do sol
+const SOL = { larg: 26, alt: 19, longe: 150 }, V = new THREE.Vector3(), W = new THREE.Vector3();
 const FEIXE = [{ perto: 0.5, longe: 110 }, { perto: 0.5, longe: 70 }, { perto: 8, longe: 62 }];
 const FS = 'void main(){ gl_FragColor=vec4(1.); }';
 
@@ -26,28 +27,28 @@ export class Sombras {
   /** q = { postes, casa (pontos de cada casa), amostras } */
   usar(q) {
     if (this.q === q) return; this.q = q; for (const c of this.casas) for (const m of c.malhas) m.dispose(); this.casas = []; this.rt?.depthTexture.dispose(); this.rt?.dispose();
-    const n = q.postes + NFAROL, col = Math.ceil(Math.sqrt(n)), lin = Math.ceil(n / col), w = col * q.casa, h = lin * q.casa;
+    const n = q.postes + NLUZ, col = Math.ceil(Math.sqrt(n)), lin = Math.ceil(n / col), w = col * q.casa, h = lin * q.casa;
     const prof = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); prof.compareFunction = THREE.LessEqualCompare; prof.minFilter = prof.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: prof, generateMipmaps: false }); this.rt.scissorTest = true;
     U.uMapa.value = prof; U.uMapaC.value.set(col, lin, q.postes, q.amostras); U.uMapaP.value.x = 1 / q.casa;
     for (let i = 0; i < n; i++) {
-      const poste = i < q.postes, cena = new THREE.Scene(), malha = (g, mat, max) => { const m = new THREE.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.visible = false; cena.add(m); return m; };
-      const cam = poste ? new THREE.PerspectiveCamera(2 * Math.atan(LUZ_POSTE.tan) * 180 / Math.PI, 1, LUZ_POSTE.perto, LUZ_POSTE.longe) : new THREE.PerspectiveCamera(50, 1, FEIXE[i - q.postes].perto, FEIXE[i - q.postes].longe);
-      const c = { cena, cam, x: (i % col) * q.casa, y: Math.floor(i / col) * q.casa, chave: null, sujo: true, tinha: false, carros: Object.fromEntries(TIPOS.map((t) => [t, malha(this.geo[t], this.mat, 12)])), peca: malha(this.cubo, this.mat, poste ? 400 : 1000), poste: malha(this.mundo.L.poste.mesh.geometry, this.mat, 16), palmeira: malha(this.mundo.L.palmeira.mesh.geometry, this.matPalmeira, 24) };
-      c.malhas = [...Object.values(c.carros), c.peca, c.poste, c.palmeira]; this.casas.push(c);
+      const poste = i < q.postes, sol = i === n - 1, cena = new THREE.Scene(), malha = (g, mat, max) => { const m = new THREE.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.visible = false; cena.add(m); return m; };
+      const cam = poste ? new THREE.PerspectiveCamera(2 * Math.atan(LUZ_POSTE.tan) * 180 / Math.PI, 1, LUZ_POSTE.perto, LUZ_POSTE.longe) : sol ? new THREE.OrthographicCamera(-SOL.larg, SOL.larg, SOL.alt, -SOL.alt, 1, SOL.longe * 2) : new THREE.PerspectiveCamera(50, 1, FEIXE[i - q.postes].perto, FEIXE[i - q.postes].longe);
+      const c = { cena, cam, x: (i % col) * q.casa, y: Math.floor(i / col) * q.casa, chave: null, sujo: true, tinha: false, carros: Object.fromEntries(TIPOS.map((t) => [t, malha(this.geo[t], this.mat, 12)])), peca: malha(this.cubo, this.mat, poste ? 400 : 1000), poste: malha(this.mundo.L.poste.mesh.geometry, this.mat, 16), palmeira: malha(this.mundo.L.palmeira.mesh.geometry, this.matPalmeira, sol ? 48 : 24), pneus: malha(this.mundo.L.pneus.mesh.geometry, this.mat, sol ? 260 : 60) };
+      c.malhas = [...Object.values(c.carros), c.peca, c.poste, c.palmeira, c.pneus]; this.casas.push(c);
     }
   }
 
   // Só as peças baixas e perto da rua fazem sombra (mureta, bancos, quiosques, guarda-sóis, marquises).
   indexar() {
-    const L = this.mundo.L, a = L.peca.mesh.instanceMatrix.array, mt = L.peca.at.iMat.array; this.fixas = [];
-    for (let i = 0; i < L.peca.n; i++) { const k = i * 16, h = a[k + 5], y = a[k + 13]; if (mt[i * 3 + 2] > 0 || Math.abs(a[k + 12]) > 24) continue; const chao = this.mundo.alturaEm(a[k + 14]); if (y - h / 2 > chao + 7.5 || y + h / 2 < chao + 0.1) continue; this.fixas.push(['peca', k, a[k + 14], (Math.abs(a[k + 10]) + Math.abs(a[k + 2])) / 2]); }
-    for (const t of ['poste', 'palmeira']) { const b = L[t].mesh.instanceMatrix.array; for (let i = 0; i < L[t].n; i++) this.fixas.push([t, i * 16, b[i * 16 + 14], t === 'poste' ? 0.2 : 3]); }
+    const L = this.mundo.L; this.fixas = [];
+    for (const lista of ['peca', 'rail']) { const a = L[lista].mesh.instanceMatrix.array, mt = L[lista].at.iMat.array; for (let i = 0; i < L[lista].n; i++) { const k = i * 16, h = a[k + 5], y = a[k + 13]; if (mt[i * 3 + 2] > 0 || Math.abs(a[k + 12]) > 24) continue; const chao = this.mundo.alturaEm(a[k + 14]); if (y - h / 2 > chao + 7.5 || y + h / 2 < chao + 0.1) continue; this.fixas.push(['peca', k, a[k + 14], (Math.abs(a[k + 10]) + Math.abs(a[k + 2])) / 2, a]); } }
+    for (const t of ['poste', 'palmeira', 'pneus']) { const b = L[t].mesh.instanceMatrix.array; for (let i = 0; i < L[t].n; i++) this.fixas.push([t, i * 16, b[i * 16 + 14], t === 'palmeira' ? 3 : 0.3, b]); }
     this.base = this.mundo.base; for (const c of this.casas) c.chave = null;
   }
   fixar(c, chave, z0, z1) { // coloca na casa o que não se mexe, entre z0 e z1
-    if (c.chave === chave) return; c.chave = chave; c.sujo = true; const n = { peca: 0, poste: 0, palmeira: 0 };
-    for (const [t, k, z, d] of this.fixas) { if (z + d < z0 || z - d > z1) continue; const m = c[t]; if (n[t] >= m.instanceMatrix.count) continue; const o = n[t]++ * 16, de = this.mundo.L[t].mesh.instanceMatrix.array, para = m.instanceMatrix.array; for (let e = 0; e < 16; e++) para[o + e] = de[k + e]; }
+    if (c.chave === chave) return; c.chave = chave; c.sujo = true; const n = { peca: 0, poste: 0, palmeira: 0, pneus: 0 };
+    for (const [t, k, z, d, de] of this.fixas) { if (z + d < z0 || z - d > z1) continue; const m = c[t]; if (n[t] >= m.instanceMatrix.count) continue; const o = n[t]++ * 16, para = m.instanceMatrix.array; for (let e = 0; e < 16; e++) para[o + e] = de[k + e]; }
     for (const t in n) { const m = c[t]; m.count = n[t]; m.visible = n[t] > 0; m.instanceMatrix.needsUpdate = true; }
   }
   carros(c, z0, z1) {
@@ -61,7 +62,7 @@ export class Sombras {
   }
 
   desenhar(r, cam) {
-    if (this.base !== this.mundo.base) this.indexar(); const { postes, casa } = this.q, e = cam.matrixWorld.elements, sg = e[10] > 0 ? 1 : -1, ref = referencia(e[14], sg); // olhando para -z ou para +z
+    if (this.base !== this.mundo.base) this.indexar(); this.sol(r, cam); const { postes, casa } = this.q, e = cam.matrixWorld.elements, sg = e[10] > 0 ? 1 : -1, ref = referencia(e[14], sg); // olhando para -z ou para +z
     U.uMapaP.value.y = ref; U.uMapaP.value.z = sg;
     for (let i = 0; i < postes; i++) {
       const m = posteNaVista(ref, sg, i), c = this.casas[casaDoPoste(m, postes)], z = m * ENTRE_POSTES;
@@ -75,6 +76,14 @@ export class Sombras {
       c.cam.fov = Math.acos(d.w) * 2.08 * 180 / Math.PI; c.cam.updateProjectionMatrix(); c.cam.position.set(p.x, p.y, p.z); c.cam.up.set(0, alto ? 0 : 1, alto ? -1 : 0); c.cam.lookAt(p.x + d.x, p.y + d.y, p.z + d.z); this.casa(r, c, casa);
       U.uFarolM.value[i].multiplyMatrices(c.cam.projectionMatrix, c.cam.matrixWorldInverse); N.set(f.perto, f.longe);
     }
+  }
+  // O sol: raios paralelos. A câmera dele acompanha a rua em passos do tamanho de um ponto do mapa, para a sombra não tremer.
+  sol(r, cam) {
+    U.uSolN.value = 0; if (U.uSol.value < 0.02) return; const { postes, casa } = this.q, c = this.casas[postes + NFAROL], d = U.uSolD.value, e = cam.matrixWorld.elements, sg = e[10] > 0 ? 1 : -1;
+    const z = e[14] - sg * 27, y = this.mundo.alturaEm(z), k = Math.floor(z / 8); this.fixar(c, k, k * 8 - 62, k * 8 + 46); this.carros(c, z - 60, z + 44);
+    c.cam.up.set(0, 0, -1); c.cam.position.set(0, 0, 0); c.cam.lookAt(-d.x, -d.y, -d.z); c.cam.updateMatrixWorld(); V.set(c.cam.matrixWorld.elements[0], c.cam.matrixWorld.elements[1], c.cam.matrixWorld.elements[2]); W.set(c.cam.matrixWorld.elements[4], c.cam.matrixWorld.elements[5], c.cam.matrixWorld.elements[6]);
+    const px = (2 * SOL.larg) / casa, py = (2 * SOL.alt) / casa, a = y * V.y + z * V.z, b = y * W.y + z * W.z, da = Math.round(a / px) * px - a, db = Math.round(b / py) * py - b;
+    c.cam.position.set(0, y, z).addScaledVector(d, SOL.longe).addScaledVector(V, da).addScaledVector(W, db); this.casa(r, c, casa); U.uSolM.value.multiplyMatrices(c.cam.projectionMatrix, c.cam.matrixWorldInverse); U.uSolN.value = 1;
   }
   casa(r, c, t) { this.rt.viewport.set(c.x, c.y, t, t); this.rt.scissor.set(c.x, c.y, t, t); r.setRenderTarget(this.rt); r.clear(); r.render(c.cena, c.cam); c.sujo = false; }
 }

@@ -28,8 +28,8 @@ test('buraco e tambor atrapalham no chão, mas quem está no ar passa por cima',
 });
 
 test('um tambor acende os vizinhos, e a explosão tira a viatura da corrida', () => {
-  const j = vazio(); j.v = 45; j.x = 0; for (let i = 0; i < 3; i++) j.tambores.push({ id: 900 + i, s: j.s + 6 + i * 0.5, x: 0, giro: 0, pavio: 0 });
-  assert.equal(andar(j, 60).filter((e) => e.tipo === 'explosao').length, 3); assert.equal(j.tambores.length, 0);
+  const j = vazio(); j.v = 45; j.x = 0; for (let i = 0; i < 3; i++) j.tambores.push({ id: 900 + i, s: j.s + 60 + i * 0.5, x: 0, giro: 0, pavio: i ? 0 : 0.05 });
+  assert.equal(andar(j, 40).filter((e) => e.tipo === 'explosao').length, 3); assert.equal(j.tambores.length, 0);
   const k = criarJogo(2); k.transito = []; k.proxDesafio = 1e9; k.x = -5; k.v = 30; const p = k.policias[0]; p.s = k.s - 8; p.x = 5; k.tambores.push({ id: 900, s: p.s + 1, x: 5, giro: 0, pavio: 0 }); passo(k, 1 / 60, { acel: true }); assert.equal(p.queimada, true); assert.equal(p.fora > 0 || p.fora === true, true);
 });
 

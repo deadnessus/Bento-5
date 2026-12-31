@@ -1,10 +1,10 @@
 // O cenário: rua reta à beira-mar, montada em trechos de 144 m que se repetem com sorteio. Tudo que aparece muitas vezes
 // (prédios, janelas acesas, sacadas, postes, palmeiras, mureta, tachinhas, letreiros) usa instanciamento.
 import * as THREE from 'three';
-import { PISTA, PONTE } from './config.js';
-import { altura, inclinacao, naPonte, trechoTemPonte, centroDaPonte, GLSL_PONTE } from './pista.js';
+import { PISTA, PONTE, ACOSTAMENTO, BOX, TRILHO } from './config.js';
+import { altura, inclinacao, naPonte, trechoTemPonte, centroDaPonte, acostamento, trechoTemBox, centroDoBox, noBox, GLSL_PONTE } from './pista.js';
 import { sorteador } from './jogo.js';
-import { U, iluminar, mapaDeNormais, POSTE, NSOMBRA, NBURACO, NMANCHA } from './materiais.js';
+import { U, iluminar, mapaDeNormais, POSTE, NSOMBRA, NBURACO, NMANCHA, GLSL_AMASSO } from './materiais.js';
 import { Malha, caixa } from './carros.js';
 
 const C = PISTA.trecho, NT = 7; // trechos à vista: 1 atrás e 6 na frente
@@ -16,7 +16,8 @@ function materialRua(T) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 }); mat.envMapIntensity = 0.35;
   return iluminar(mat, {
     chave: 'rua', sombraLocal: 'noBuraco(D)', vPars: GLSL_PONTE, vNormal: 'objectNormal = normalize(vec3(0.,1.,-ladeiraRua(position.z)));', vCorpo: 'transformed.y += alturaRua(position.z);', uniforms: { tCor: { value: T.asfaltoCor }, tRel: { value: T.asfaltoRel } },
-    fPars: `uniform sampler2D tCor, tRel, uReflexo; uniform mat4 uReflexoM; uniform float uReflexoLiga, uReflexoMip; uniform vec4 uSombra[${NSOMBRA}]; uniform vec3 uSombraT[${NSOMBRA}]; uniform vec4 uBuraco[${NBURACO}], uMancha[${NMANCHA}]; uniform float uPassos; float agua_, poca_, dentro_; vec4 bur_; vec3 nBur_, brasa_;
+    fPars: `uniform sampler2D tCor, tRel, uReflexo; uniform mat4 uReflexoM; uniform float uReflexoLiga, uReflexoMip; uniform vec4 uSombra[${NSOMBRA}]; uniform vec3 uSombraT[${NSOMBRA}]; uniform vec4 uBuraco[${NBURACO}], uMancha[${NMANCHA}]; uniform float uPassos, uMolhado, uTrilho[${TRILHO.tiras}]; float agua_, poca_, dentro_;
+      float trilho(float x){ float u=clamp(x/${TRILHO.larg}+${(TRILHO.tiras / 2 - 0.5).toFixed(1)},0.,${(TRILHO.tiras - 1.001).toFixed(3)}); int i=int(u); return mix(uTrilho[i],uTrilho[i+1],u-float(i)); } vec4 bur_; vec3 nBur_, brasa_;
       float faixa(float x, float c, float l){ float w=fwidth(x)+.004; return smoothstep(l+w,l-w,abs(x-c)); }
       // Buraco: q é o ponto da rua. Devolve a fundura, com a borda quebrada e irregular (a mesma conta serve para ver, iluminar e fazer sombra).
       float perfil(vec2 q, vec4 b){ vec4 t=textureLod(uRuido,q/6.,0.); float e=1.-length(q-b.xy)/b.z+(t.r-.5)*.55; return b.w*(.40*smoothstep(0.,.05,e)+.60*smoothstep(.06,.62,e))*(1.-.22*t.a); }
@@ -32,10 +33,11 @@ function materialRua(T) {
       float perto = 1.-smoothstep(30.,120.,length(vViewPosition));
       // remendos e trilhas de pneu
       float trilha = exp(-pow((abs(mod(q.x+7.,3.5)-1.75)-.78)/.34,2.));
-      asf *= 2.6*mix(1.,.84,trilha)*(.82+.36*ru.g);
+      float bor_ = trilho(q.x); asf *= 2.6*mix(1.,.84,trilha)*(.82+.36*ru.g)*mix(1.,.62,max(0.,bor_)*(.75+.5*ru.g)); // onde passa muito carro, a borracha escurece
+      { float pd=step(.90-.10*max(0.,-bor_),texture2D(uRuido,q*1.7).b)*max(0.,-bor_)*perto; asf=mix(asf,vec3(.30,.27,.23)*(.6+.8*ru2.g),pd*.75); } // fora do traçado junta pedrisco
       // água: poças nos lugares baixos e película molhada no resto
       float baixo = ru.r*.62+ru2.g*.38 + .10*smoothstep(5.6,8.3,abs(q.x));
-      poca_ = smoothstep(.545,.60,baixo); agua_ = mix(.62,1.,smoothstep(.36,.55,baixo));
+      poca_ = smoothstep(.545,.60,baixo-(1.-uMolhado)*.105); agua_ = max(mix(.62,1.,smoothstep(.36,.55,baixo))*uMolhado, poca_); // seco, sobram só as poças fundas
       // pintura das faixas, gasta
       float gasto = smoothstep(.25,.62,ru2.a*.55+rel.b*.5+.12);
       float tr = 0.; float dz = mod(-q.y,12.); float wz = fwidth(q.y)+.01;
@@ -47,6 +49,12 @@ function materialRua(T) {
       diffuseColor.rgb *= mix(1.,mix(.74,.40,poca_),agua_*(1.-tr*.6)); // molhado fica mais escuro; na poça, mais ainda
       rug_ = mix(rug_, mix(rug_*.52,.05,poca_), agua_);
       nLocal = vec3((rel.xy*2.-1.)*mix(1.,.05,poca_)*perto*1.4, 0.);
+      if (abs(q.x)>7.24) { // acostamento
+        int ac = acostamento(q.y); float bd = abs(q.x)-7.24, fim = smoothstep(0.,.05,bd);
+        if (ac==0) { float zb=step(.5,fract(q.y/1.6)), wz2=fwidth(q.y); vec3 c0=mix(vec3(.62,.60,.56),vec3(.50,.035,.022),mix(zb,.5,smoothstep(.8,2.4,wz2)))*(.62+.5*ru.g)*mix(1.,.72,smoothstep(.55,.7,ru2.a)); diffuseColor.rgb=mix(diffuseColor.rgb,c0*mix(1.,.72,uMolhado),fim); rug_=mix(rug_,mix(.62,.34,uMolhado),fim); nLocal.y+=cos(q.y/1.6*12.566)*.34*fim*perto; poca_*=1.-fim; agua_*=1.-.5*fim; } // zebra: blocos pintados, com ondulação
+        else { vec4 g1=texture2D(uRuido,q/1.3), g2=texture2D(uRuido,q*.9+.4); bool gr=ac==1; vec3 c0=gr?mix(vec3(.020,.048,.012),vec3(.075,.115,.028),g1.a*.7+g2.g*.4)*(.7+.6*ru.g):mix(vec3(.16,.145,.125),vec3(.42,.39,.345),g1.a)*(.45+.8*g2.b); float borda=smoothstep(.02,.16,bd+(ru2.g-.5)*.22);
+          diffuseColor.rgb=mix(diffuseColor.rgb,c0*mix(1.,.62,uMolhado),borda); rug_=mix(rug_,gr?.88:mix(.9,.55,uMolhado),borda); nLocal.xy=mix(nLocal.xy,(vec2(g1.a,g2.a)-.5)*(gr?1.5:2.4)*perto,borda); agua_*=1.-borda*.88; poca_*=1.-borda; }
+      }
       { float plano=1.-smoothstep(.015,.06,abs(ladeiraRua(q.y))); poca_*=plano; agua_*=mix(.72,1.,plano); } // na ladeira a água escorre: não junta poça
       if (uPbr<.5) { diffuseColor.rgb = mix(vec3(.05),tinta,tr); rug_=.9; }
       dentro_=0.; nBur_=vec3(0.,1.,0.); brasa_=vec3(0.); bur_=vec4(0.);
@@ -67,7 +75,7 @@ function materialRua(T) {
         float nivel=seco>.5?9.:.52, ag=step(nivel,h1); h1=min(h1,nivel); dentro_=1.; bur_=b; pos_=vec3(q.x+dv.x*h1,vMundo.y-h1*b.w,q.y+dv.y*h1); vec2 p=pos_.xz; float f=h1*b.w;
         if (ag>.5) { diffuseColor.rgb=vec3(.030,.023,.016); rug_=.05; agua_=1.; poca_=1.; nLocal=vec3(0.); } else { // corte do asfalto em cima, brita e terra molhada embaixo
           float c0=perfil(p,b), e=.045; nBur_=normalize(vec3((perfil(p+vec2(e,0.),b)-c0)/e,1.,(perfil(p+vec2(0.,e),b)-c0)/e)); vec3 g=texture2D(uRuido,p*vec2(1.,1.)/1.5+f).agb;
-          vec2 ub=p*1.35+vec2(f*2.1,-f*1.7); vec3 pd=texture2D(tCor,ub).rgb, brita=mix(vec3(.115,.086,.062)*(.6+.8*g.y),pd*vec3(5.2,4.6,3.9),smoothstep(.40,.62,g.x+dot(pd,vec3(1.4))-.12)); // pedras soltas na terra diffuseColor.rgb=mix(asf*.55,brita,smoothstep(.05,.10,f+.05*(g.y-.5)))*mix(1.,.55,h1)*mix(1.,.30,seco); rug_=mix(.42,.85,g.x); agua_=0.; poca_=0.; { vec2 nb=texture2D(tRel,ub).xy*2.-1.; nBur_=normalize(nBur_+vec3(nb.x+(g.x-.5)*.5,0.,-nb.y+(g.y-.5)*.5)*1.1*uNormal); } nLocal=vec3(0.);
+          vec2 ub=p*1.35+vec2(f*2.1,-f*1.7); vec3 pd=texture2D(tCor,ub).rgb, brita=mix(vec3(.115,.086,.062)*(.6+.8*g.y),pd*vec3(5.2,4.6,3.9),smoothstep(.40,.62,g.x+dot(pd,vec3(1.4))-.12)); /* pedras soltas na terra */ diffuseColor.rgb=mix(asf*.55,brita,smoothstep(.05,.10,f+.05*(g.y-.5)))*mix(1.,.55,h1)*mix(1.,.30,seco); rug_=mix(.42,.85,g.x); agua_=0.; poca_=0.; { vec2 nb=texture2D(tRel,ub).xy*2.-1.; nBur_=normalize(nBur_+vec3(nb.x+(g.x-.5)*.5,0.,-nb.y+(g.y-.5)*.5)*1.1*uNormal); } nLocal=vec3(0.);
           if (seco>.5) for (int m=0;m<${NMANCHA};m++) if (uMancha[m].z>0. && distance(uMancha[m].xy,b.xy)<3.) brasa_=vec3(7.,1.3,.12)*uMancha[m].w*smoothstep(.52,.80,g.x)*h1; }
       }
       // sombra de contato embaixo dos carros
@@ -95,15 +103,15 @@ function materialRua(T) {
 function materialCalcada(T) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8 }); mat.envMapIntensity = 0.5;
   return iluminar(mat, {
-    chave: 'calcada', uniforms: { tCor: { value: T.calcadaCor }, tRel: { value: T.calcadaRel } },
+    chave: 'calcada', vPars: GLSL_PONTE, vNormal: 'if (normal.y>.5) objectNormal = normalize(vec3(0.,1.,-ladeiraRua(position.z)));', vCorpo: 'transformed.y += alturaRua(position.z);', uniforms: { tCor: { value: T.calcadaCor }, tRel: { value: T.calcadaRel } },
     fPars: 'uniform sampler2D tCor, tRel;',
-    fCor: `if (abs(vMundo.z-uPonteZ)<${PONTE.canal.toFixed(1)}) discard; /* o canal */ vec2 u1 = vMundo.xz/2.; vec3 cc = texture2D(tCor,u1).rgb, rel = texture2D(tRel,u1).rgb; float ru = texture2D(uRuido, vMundo.xz/36.).r;
+    fCor: `float alt_ = vMundo.y-alturaRua(vMundo.z); vec2 u1 = vMundo.xz/2.; vec3 cc = texture2D(tCor,u1).rgb, rel = texture2D(tRel,u1).rgb; float ru = texture2D(uRuido, vMundo.xz/36.).r;
       // calçadão de ondas, como o da praia
       float on = sin((vMundo.x + .55*sin(vMundo.z*6.28318/6.))*6.28318/1.5); float w = fwidth(vMundo.x)*4.+fwidth(vMundo.z)*2.4; float preto = mix(smoothstep(-w,w,on),.5,smoothstep(.8,2.5,w));
       float lisa = step(abs(vMundo.x),8.95);
       cc = pow(cc,vec3(.8)); diffuseColor.rgb = cc*mix(mix(1.15,.16,preto),.62,lisa)*(.75+.4*ru); rug_ = rel.b*mix(.8,.42,smoothstep(.45,.6,ru)); nLocal = vec3(rel.xy*2.-1.,0.)*(1.-smoothstep(15.,60.,length(vViewPosition)));
       if (uPbr<.5) { rug_=.9; diffuseColor.rgb=vec3(.4*mix(1.15,.16,preto)); }`,
-    fNormal: 'if (vMundo.y>.15) normal = normalize(normal + (viewMatrix*vec4(nLocal.x,0.,-nLocal.y,0.)).xyz*.9);',
+    fNormal: 'if (alt_>.15) normal = normalize(normal + (viewMatrix*vec4(nLocal.x,0.,-nLocal.y,0.)).xyz*.9);',
   });
 }
 
@@ -117,7 +125,7 @@ function materialMar() {
 }
 function materialAreia(T) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.9 }); mat.envMapIntensity = 0.5;
-  return iluminar(mat, { chave: 'areia', uniforms: { tCor: { value: T.areiaCor }, tRel: { value: T.areiaRel } }, fPars: 'uniform sampler2D tCor, tRel;', fCor: `if (abs(vMundo.z-uPonteZ)<${PONTE.canal.toFixed(1)}) discard;` + 'vec3 rel=texture2D(tRel,vMundo.xz/6.).rgb; diffuseColor.rgb=pow(texture2D(tCor,vMundo.xz/6.).rgb,vec3(.62))*vec3(1.1,1.,.82); rug_=rel.b; nLocal=vec3(rel.xy*2.-1.,0.);', fNormal: 'normal = normalize(normal + (viewMatrix*vec4(nLocal.x,0.,-nLocal.y,0.)).xyz);' });
+  return iluminar(mat, { chave: 'areia', uniforms: { tCor: { value: T.areiaCor }, tRel: { value: T.areiaRel } }, fPars: 'uniform sampler2D tCor, tRel;', fCor: `if (abs(ateAPonte(vMundo.z))<${PONTE.canal.toFixed(1)}) discard;` + 'vec3 rel=texture2D(tRel,vMundo.xz/6.).rgb; diffuseColor.rgb=pow(texture2D(tCor,vMundo.xz/6.).rgb,vec3(.62))*vec3(1.1,1.,.82); rug_=rel.b; nLocal=vec3(rel.xy*2.-1.,0.);', fNormal: 'normal = normalize(normal + (viewMatrix*vec4(nLocal.x,0.,-nLocal.y,0.)).xyz);' });
 }
 
 // ---------- prédios ----------
@@ -182,7 +190,7 @@ function materialPeca(T) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8 }); mat.envMapIntensity = 0.8;
   return iluminar(mat, {
     chave: 'peca', uniforms: { tRel: { value: T.paredeRel } },
-    vPars: 'attribute vec3 iCor; attribute vec3 iMat; varying vec3 vCor, vPm;', vCorpo: 'vCor=iCor; vPm=iMat;',
+    vPars: `attribute vec3 iCor; attribute vec3 iMat; varying vec3 vCor, vPm; ${GLSL_AMASSO}`, vCorpo: 'vCor=iCor; vPm=iMat; { vec3 m_=(instanceMatrix*vec4(position,1.)).xyz; if (abs(m_.x)>8.2 && abs(m_.x)<8.75) transformed.x += amasso(m_)/length(instanceMatrix[0].xyz); }',
     fPars: 'uniform sampler2D tRel; varying vec3 vCor, vPm;',
     fCor: `float s_=texture2D(uRuido,(vMundo.xz+vMundo.y)/5.).g; diffuseColor.rgb=vCor*mix(1.,.6+.7*s_,uPbr*.8); rug_=vPm.y; met_=vPm.x*uPbr;
       vec3 an=abs(normalize(cross(dFdx(vMundo),dFdy(vMundo)))), T_=an.x>.6?vec3(0.,0.,1.):vec3(1.,0.,0.), B_=an.y>.6?vec3(0.,0.,1.):vec3(0.,1.,0.);
@@ -196,7 +204,7 @@ function materialPeca(T) {
 const LETREIROS = [['PASTEL', '#ffb02e'], ['AÇAÍ', '#c05bff'], ['HOTEL', '#ff4a5e'], ['CINEMA', '#39d0ff'], ['PADARIA', '#ffd36b'], ['GAMES', '#53ff9a'], ['SUCOS', '#ff8a2b'], ['PIZZA', '#ff5a36'], ['BOLICHE', '#ff57c0'], ['LIVROS', '#8fd0ff'], ['SORVETE', '#ff9fd6'], ['MÚSICA', '#4fe3e0'], ['TAPIOCA', '#fff0b8'], ['BAZAR', '#ff6b4a'], ['CHÁ MATE', '#9dff70'], ['SURF', '#3fb8ff']];
 const PAINEIS = [
   ['GUARÁ COLA', 'gelado de verdade', '#d8102a', '#ffffff'], ['PASTEL DO ZÉ', 'aberto 24 horas', '#ffc21a', '#3a1500'], ['RÁDIO RETA', '101,9 FM', '#111b3d', '#6fe0ff'], ['TURBO PNEUS', 'aqui sua reta não acaba', '#0d0d10', '#ff7a1a'],
-  ['PIPA CLUBE', 'solte a sua no domingo', '#1286d8', '#fff3b0'], ['ARCADE 2000', 'ficha dobrada na terça', '#2a0f4f', '#ff6be0'], ['CENTRO', '2 km', 'placa', '#fff'], ['PRAIA', '5 km', 'placa', '#fff'],
+  ['PIPA CLUBE', 'solte a sua no domingo', '#1286d8', '#fff3b0'], ['BOX', 'pneus, gasolina e conserto', '#10151d', '#ffc21a'], ['CENTRO', '2 km', 'placa', '#fff'], ['PRAIA', '5 km', 'placa', '#fff'],
 ];
 const LOJAS = ['Padaria do Mar', 'Farmácia', 'Livraria', 'Sorveteria', 'Pastelaria', 'Açaí da Praia', 'Mercadinho', 'Pet shop', 'Pizzaria', 'Brinquedos', 'Floricultura', 'Lanchonete', 'Casa de sucos', 'Bicicletas', 'Cafeteria', 'Papelaria'];
 function atlasLojas() { // 2 x 8, cada um 512 x 80
@@ -273,29 +281,32 @@ function materialPoste() {
 // ---------- céu ----------
 function ceu() {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { uTempo: U.uTempo, uRuido: U.uRuido }, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
-    fragmentShader: `varying vec3 vD; uniform sampler2D uRuido; uniform float uTempo;
+    side: THREE.BackSide, depthWrite: false, uniforms: { uTempo: U.uTempo, uRuido: U.uRuido, uSol: U.uSol, uSolD: U.uSolD, uChuva: U.uChuva }, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
+    fragmentShader: `varying vec3 vD; uniform sampler2D uRuido; uniform float uTempo, uSol, uChuva; uniform vec3 uSolD;
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float morro(float a, float c, float l, float t, float p){ float k=abs(a-c)/l; return k<1. ? t*pow(1.-pow(k,p),1.15) : 0.; }
       void main(){ vec3 d=normalize(vD); float y=d.y; float a=atan(d.x,-d.z); float yy=max(y,0.);
         vec3 c=mix(vec3(.030,.052,.105),vec3(.006,.012,.034),smoothstep(.0,.65,yy));
         float fim=exp(-a*a*1.5); c+=vec3(1.0,.30,.085)*exp(-yy*13.)*(.10+.55*fim)*.55; c+=vec3(.42,.12,.26)*exp(-yy*5.)*(.05+.30*fim)*.5;
-        vec2 q=d.xz/(yy+.12); float n=texture2D(uRuido,q*.045+uTempo*.0007).r*.65+texture2D(uRuido,q*.12-uTempo*.001).g*.35; float nu=smoothstep(.44,.72,n)*smoothstep(.02,.16,yy);
+        vec2 q=d.xz/(yy+.12); float n=texture2D(uRuido,q*.045+uTempo*.0007).r*.65+texture2D(uRuido,q*.12-uTempo*.001).g*.35; float nu=smoothstep(.44-.30*uChuva,.72-.24*uChuva,n)*smoothstep(.02,.16,yy);
+        // pôr do sol: laranja no horizonte, rosa no meio e azul em cima; as nuvens acendem por baixo
+        float ms=max(dot(d,uSolD),0.); vec3 ps=mix(vec3(.16,.26,.50),vec3(.052,.12,.33),smoothstep(.1,.8,yy)); ps=mix(ps,vec3(.86,.36,.34),exp(-yy*5.2)*.80); ps=mix(ps,vec3(1.75,.70,.20),exp(-yy*13.)*(.40+.60*pow(ms,3.))); ps+=vec3(1.6,.72,.24)*pow(ms,14.)*.55+vec3(2.6,1.5,.6)*pow(ms,160.); 
+        ps=mix(ps,mix(vec3(.30,.20,.30),vec3(2.1,.80,.36),pow(ms,2.5)*.85+.12),nu*.72); ps=mix(ps,vec3(.23,.23,.27),uChuva*.7); float dsol=smoothstep(.99885,.99925,dot(d,uSolD));
         c=mix(c,mix(vec3(.028,.036,.062),vec3(.34,.13,.10),exp(-yy*6.)*(.2+.8*fim)),nu*.8);
-        vec2 g=vec2(a*70.,y*90.); vec2 ce=floor(g); float s=h(ce); vec2 ff=fract(g)-.5; c+=vec3(.8,.9,1.)*step(.975,s)*smoothstep(.16,.0,length(ff))*(1.-nu)*smoothstep(.10,.4,yy)*(.5+.5*sin(uTempo*2.+s*90.))*1.1;
-        vec3 L=normalize(vec3(-.46,.34,-.82)); float m=dot(d,L); float disco=smoothstep(.99945,.99955,m); c+=vec3(.95,.93,.84)*disco*(1.7-.8*texture2D(uRuido,d.xy*4.).r)+vec3(.35,.42,.55)*pow(max(m,0.),420.)*.55+vec3(.10,.14,.22)*pow(max(m,0.),30.)*.5;
+        vec2 g=vec2(a*70.,y*90.); vec2 ce=floor(g); float s=h(ce); vec2 ff=fract(g)-.5; c+=vec3(.8,.9,1.)*step(.975,s)*smoothstep(.16,.0,length(ff))*(1.-nu)*smoothstep(.10,.4,yy)*(.5+.5*sin(uTempo*2.+s*90.))*1.1*(1.-uChuva); c*=1.-.35*uChuva;
+        vec3 L=normalize(vec3(-.46,.34,-.82)); float m=dot(d,L); float disco=smoothstep(.99945,.99955,m); c+=vec3(.95,.93,.84)*disco*(1.7-.8*texture2D(uRuido,d.xy*4.).r)+vec3(.35,.42,.55)*pow(max(m,0.),420.)*.55+vec3(.10,.14,.22)*pow(max(m,0.),30.)*.5; c=mix(c,ps,uSol)+vec3(34.,17.,6.)*dsol*uSol*(1.-uChuva)*(1.-nu*.8);
         // morros da baía, com luzinhas
         float m2=max(max(morro(a,-.62,.34,.085,2.2),morro(a,.55,.42,.10,2.)),max(morro(a,1.4,.6,.13,2.),morro(a,-2.6,.9,.12,2.)))+.006*texture2D(uRuido,vec2(a*1.6,.3)).r;
         float m1=max(max(morro(a,-.205,.085,.135,3.4),morro(a,-.34,.10,.062,2.6)),max(morro(a,.22,.15,.075,2.4),morro(a,.95,.28,.09,2.2)))+.004*texture2D(uRuido,vec2(a*3.,.7)).r;
-        c=mix(c,vec3(.050,.045,.075),smoothstep(m2+.0015,m2-.0015,y)); c=mix(c,vec3(.018,.020,.036),smoothstep(m1+.0012,m1-.0012,y));
-        vec2 k=vec2(a*230.,y*230.); float r=h(floor(k)+7.); float pe=smoothstep(m1*.62+.012,0.,y)*step(y,max(m1,.02)); c+=mix(vec3(1.,.62,.28),vec3(.7,.85,1.),h(floor(k)+2.))*step(.80,r)*smoothstep(.42,.1,length(fract(k)-.5))*pe*1.3;
-        if (y<0.) c=mix(c,vec3(.02,.022,.035),smoothstep(0.,-.03,y));
+        c=mix(c,mix(vec3(.050,.045,.075),vec3(.42,.20,.20),uSol),smoothstep(m2+.0015,m2-.0015,y)); c=mix(c,mix(vec3(.018,.020,.036),vec3(.15,.085,.11),uSol),smoothstep(m1+.0012,m1-.0012,y));
+        vec2 k=vec2(a*230.,y*230.); float r=h(floor(k)+7.); float pe=smoothstep(m1*.62+.012,0.,y)*step(y,max(m1,.02)); c+=mix(vec3(1.,.62,.28),vec3(.7,.85,1.),h(floor(k)+2.))*step(.80,r)*smoothstep(.42,.1,length(fract(k)-.5))*pe*1.3*(1.-.7*uSol);
+        if (y<0.) c=mix(c,mix(vec3(.02,.022,.035),vec3(.20,.12,.12),uSol),smoothstep(0.,-.03,y));
         gl_FragColor=vec4(c,1.); }`,
   });
   const o = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat); o.frustumCulled = false; o.renderOrder = 10; return o;
 }
 
-// ---------- a ponte (arcos, corrimão, calçada alta) e o canal ----------
+// ---------- a ponte (arcos, paredões, laje) e o canal ----------
 function geometriaPonte() { // no meio da ponte: x = 0, z = 0; a altura vem da mesma curva da rua
   const m = new Malha(), S = centroDaPonte(0), H = (z) => altura(S - z), fim = PONTE.topo + PONTE.rampa, conc = [0.62, 0.60, 0.56], cm = [1, 0, 0.85, 0], branco = [0.80, 0.82, 0.84], tinta = [0, 0.15, 0.32, 0], aco = [0.55, 0.57, 0.6], am = [0, 0.9, 0.35, 0], led = [0.50, 0.86, 1.0];
   const N = 60, zs = Array.from({ length: N + 1 }, (_, i) => -fim + (2 * fim * i) / N);
@@ -305,18 +316,21 @@ function geometriaPonte() { // no meio da ponte: x = 0, z = 0; a altura vem da m
   };
   const cano = (pts, r, cor, mat, lados = 6) => m.por(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, r, lados), cor, mat);
   const arco = (z) => 10 * (1 - (z / 34) ** 2);
+  const livre = (z) => Math.abs(z) < PONTE.canal, muro = (x, l) => { // paredão que segura a avenida lá em cima; em cima do canal ele vira só a borda da laje
+    const P = [], I = [], V = [], Z = []; for (const z of zs) { if (Z.length && livre(z) !== livre(Z[Z.length - 1])) { const c = Math.sign(z + Z[Z.length - 1]) * PONTE.canal; Z.push(c - 0.01, c + 0.01); } Z.push(z); }
+    Z.forEach((z, i) => { const h = H(z); P.push(x, h + 0.2, z, x, livre(z) ? h - 1.3 : -1.2, z); V.push(z, h, z, 0); if (i < Z.length - 1) { const b = i * 2; if (l > 0) I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); else I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(V, 2)); g.setIndex(I); g.computeVertexNormals(); m.por(g, conc, cm);
+  };
+  muro(-15.2, -1); muro(15.2, 1);
+  { const h = PONTE.alt; m.por(caixa(30.4, 0.5, PONTE.canal * 2, 0.05), conc, cm, M4(0, h - 1.15, 0)); for (const z of [-PONTE.canal, PONTE.canal]) m.por(caixa(30.4, h + 0.8, 0.8, 0.05), conc, cm, M4(0, (h - 1.6) / 2, z + Math.sign(z) * 0.35)); for (const x of [-11, -4, 4, 11]) m.por(new THREE.CylinderGeometry(0.75, 0.85, h, 14), conc, cm, M4(x, h / 2 - 1.4, 0)); } // a laje, as cabeceiras e os pilares no meio do canal
   for (const l of [1, -1]) {
-    const [a, b] = l > 0 ? [8.7, 10.1] : [-10.1, -8.7]; fita(a, 0.2, b, 0.2, conc, cm); if (l > 0) { fita(8.7, 0, 8.7, 0.2, conc, cm); fita(10.1, 0.2, 10.1, -1.4, conc, cm); } else { fita(-8.7, 0.2, -8.7, 0, conc, cm); fita(-10.1, -1.4, -10.1, 0.2, conc, cm); }
-    for (const [y, r] of [[1.2, 0.045], [0.75, 0.025], [0.48, 0.025]]) cano(zs.map((z) => new THREE.Vector3(l * 10.0, H(z) + y, z)), r, aco, am);
-    cano(zs.map((z) => new THREE.Vector3(l * 9.95, H(z) + 1.13, z)), 0.018, led, [0, 0, 0.4, 2.2], 4); // fio de luz embaixo do corrimão
-    for (let z = -fim; z <= fim; z += 3) m.por(caixa(0.05, 1.0, 0.07, 0.01), aco, am, M4(l * 10.0, H(z) + 0.7, z));
-    const pa = Array.from({ length: 25 }, (_, i) => -34 + (68 * i) / 24); cano(pa.map((z) => new THREE.Vector3(l * 9.8, H(z) + arco(z), z)), 0.27, branco, tinta, 10); cano(pa.map((z) => new THREE.Vector3(l * 9.5, H(z) + arco(z) - 0.05, z)), 0.035, led, [0, 0, 0.4, 3.4], 5);
-    for (let z = -29.75; z < 30; z += 4.25) { const h = arco(z); m.por(new THREE.CylinderGeometry(0.03, 0.03, h, 6), branco, [0, 0.8, 0.3, 0], M4(l * 9.8, H(z) + h / 2, z)); }
-    for (const z of [-34, 34]) m.por(caixa(0.9, 1.3, 1.6, 0.06), conc, cm, M4(l * 9.65, H(z) + 0.6, z));
-    m.por(new THREE.SphereGeometry(0.16, 10, 8), [1, 0.10, 0.04], [0, 0, 0.4, 5], M4(l * 9.8, H(0) + 10.4, 0));
+    const pa = Array.from({ length: 25 }, (_, i) => -34 + (68 * i) / 24); cano(pa.map((z) => new THREE.Vector3(l * 9.4, H(z) + arco(z), z)), 0.27, branco, tinta, 10); cano(pa.map((z) => new THREE.Vector3(l * 9.12, H(z) + arco(z) - 0.05, z)), 0.035, led, [0, 0, 0.4, 3.4], 5);
+    for (let z = -29.75; z < 30; z += 4.25) { const h = arco(z); m.por(new THREE.CylinderGeometry(0.03, 0.03, h, 6), branco, [0, 0.8, 0.3, 0], M4(l * 9.4, H(z) + h / 2, z)); }
+    for (const z of [-34, 34]) m.por(caixa(0.8, 1.3, 1.6, 0.06), conc, cm, M4(l * 9.4, H(z) + 0.6, z));
+    m.por(new THREE.SphereGeometry(0.16, 10, 8), [1, 0.10, 0.04], [0, 0, 0.4, 5], M4(l * 9.4, H(0) + 10.4, 0));
     m.por(caixa(380, 2.2, 0.9, 0.05), conc, cm, M4(150, -0.75, l * (PONTE.canal + 0.3))); // paredão do canal
   }
-  for (const z of [-14, -7, 7, 14]) { const h = H(z) + arco(z); const g = new THREE.CylinderGeometry(0.13, 0.13, 19.4, 8); g.rotateZ(Math.PI / 2); m.por(g, branco, tinta, M4(0, h, z)); }
+  for (const z of [-14, -7, 7, 14]) { const h = H(z) + arco(z); const g = new THREE.CylinderGeometry(0.13, 0.13, 18.8, 8); g.rotateZ(Math.PI / 2); m.por(g, branco, tinta, M4(0, h, z)); }
   // barquinhos amarrados no canal
   for (const [x, z, c] of [[26, -12, [0.75, 0.12, 0.05]], [41, 9, [0.05, 0.25, 0.5]], [-27, 8, [0.8, 0.55, 0.06]], [70, -9, [0.6, 0.6, 0.58]]]) {
     m.por(caixa(6.4, 0.9, 2.1, 0.3), c, [0, 0, 0.45, 0], M4(x, -0.45, z)); m.por(caixa(5.8, 0.06, 1.7, 0.02), [0.35, 0.22, 0.12], [0, 0, 0.7, 0], M4(x, 0.02, z)); m.por(caixa(1.8, 1.3, 1.5, 0.08), [0.8, 0.8, 0.76], [0, 0, 0.5, 0], M4(x - 1.2, 0.65, z)); m.por(caixa(1.3, 0.45, 1.54, 0.03), [1, 0.75, 0.42], [0, 0, 0.3, 1.6], M4(x - 1.2, 0.85, z)); m.por(caixa(0.06, 2.6, 0.06, 0.01), aco, am, M4(x + 0.4, 1.3, z)); m.por(new THREE.SphereGeometry(0.1, 8, 6), [1, 0.8, 0.5], [0, 0, 0.4, 9], M4(x + 0.4, 2.65, z));
@@ -329,10 +343,38 @@ function materialPonte(T) {
     chave: 'ponte', uniforms: { tCor: { value: T.paredeCor }, tRel: { value: T.paredeRel } },
     vPars: 'attribute vec3 aCor; attribute vec4 aMat; varying vec3 vCor, vNo; varying vec4 vMt;', vCorpo: 'vCor=aCor; vMt=aMat; vNo=normal;', fPars: 'uniform sampler2D tCor, tRel; varying vec3 vCor, vNo; varying vec4 vMt;',
     fCor: `diffuseColor.rgb=vCor; rug_=vMt.z; met_=vMt.y*uPbr; vec3 an=abs(vNo), T_=an.x>.6?vec3(0.,0.,1.):vec3(1.,0.,0.), B_=an.y>.6?vec3(0.,0.,1.):vec3(0.,1.,0.);
-      if (vMt.x>.5) { vec2 u=vec2(dot(vMundo,T_),dot(vMundo,B_)); vec3 rel=texture2D(tRel,u/2.).rgb; float su=texture2D(uRuido,u/18.).r, z=mod(vMundo.z-uPonteZ,6.), w=fwidth(vMundo.z), j=smoothstep(.05+w,.02,abs(z-3.))*(1.-smoothstep(.1,.5,w)); // juntas do concreto a cada 6 m
+      if (vMt.x>.5) { vec2 u=vec2(dot(vMundo,T_),dot(vMundo,B_)); vec3 rel=texture2D(tRel,u/2.).rgb; float su=texture2D(uRuido,u/18.).r, z=mod(ateAPonte(vMundo.z)+600.,6.), w=fwidth(vMundo.z), j=smoothstep(.05+w,.02,abs(z-3.))*(1.-smoothstep(.1,.5,w)); // juntas do concreto a cada 6 m
         diffuseColor.rgb*=texture2D(tCor,u/2.).rgb*(.6+.7*su)*(1.-.6*j); rug_=mix(rel.b,.35,smoothstep(.5,.7,su)); nLocal=vec3((rel.xy*2.-1.)*(1.-smoothstep(20.,70.,length(vViewPosition))),0.); nLocal.y+=(z-3.)*18.*j*step(.6,an.y); }`,
     fNormal: 'if (vMt.x>.5) normal = normalize(normal + (viewMatrix*vec4(T_*nLocal.x-B_*nLocal.y*(an.y>.6?1.:-1.),0.)).xyz);', fBrilho: 'totalEmissiveRadiance += vCor*vMt.w;',
   });
+}
+
+// ---------- barreira de pneus e box ----------
+function pilhaDePneus() { // três pneus empilhados numa malha só, com o furo do meio
+  const P = [[0.10, 0.02], [0.24, 0], [0.31, 0.05], [0.33, 0.12], [0.31, 0.22], [0.24, 0.26]], pts = []; for (let i = 0; i < 3; i++) for (const [r, y] of i ? P.slice(1) : P) pts.push(new THREE.Vector2(r, y + i * 0.265)); pts.push(new THREE.Vector2(0.13, 0.79), new THREE.Vector2(0.11, 0.6));
+  return new THREE.LatheGeometry(pts, 10);
+}
+function materialPneus() {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+  return iluminar(mat, { chave: 'pneus', vPars: `attribute vec3 iCor; varying vec3 vCor, vPn; ${GLSL_AMASSO}`, vCorpo: 'vCor=iCor; vPn=position; { vec3 m_=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz; float a_=amasso(m_); transformed += inverse(mat3(instanceMatrix))*vec3(a_,0.,0.); }', fPars: 'varying vec3 vCor, vPn;',
+    fCor: 'float an=mod(vPn.y,.265)/.265, meio=step(.26,vPn.y)*step(vPn.y,.53); float su=texture2D(uRuido,vPn.xy*1.7+vMundo.xz*.13).g; diffuseColor.rgb=mix(vec3(.018),vCor*(.55+.6*su),meio*step(.20,length(vPn.xz))); rug_=.85; diffuseColor.rgb*=.25+.75*smoothstep(0.,.25,an)*smoothstep(1.,.8,an);' });
+}
+/** O box: vaga pintada na rua, cobertura iluminada, bombas e a oficina atrás. z: o meio. */
+function oficina(peca, o, z, cor) {
+  const am = cor(0xffc21a), aco = cor(0x9aa2a8), esc = cor(0x1b1e24), cl = cor(0xdfe4e6), az = cor(0x2ad0ff), M = BOX.meio, X0 = BOX.x + 0.15, X1 = 7.2;
+  for (const x of [X0, X1]) peca(x, 0.012, z, 0.16, 0.02, 2 * M, am, 0, 0.5, 0.35); for (const s of [-1, 1]) peca((X0 + X1) / 2, 0.012, z + s * M, X1 - X0, 0.02, 0.3, am, 0, 0.5, 0.35);
+  for (let k = 0; k < 9; k++) { const d = M - 2 - k * 1.5; if (d > 23) for (const q of [-1, 1]) peca((X0 + X1) / 2 + q * 0.72, 0.012, z + d, 1.7, 0.016, 0.28, am, 0, 0.5, 0.25, q * 0.5); } // setas de entrada
+  for (const s of [-5.2, 5.2]) peca((X0 + X1) / 2, 0.012, z + s, X1 - X0 - 0.5, 0.018, 0.14, cl, 0, 0.5, 0.2); // a vaga
+  o.push(['letreiro', new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition((X0 + X1) / 2, 0.03, z + 12).multiply(new THREE.Matrix4().makeScale(2.7, 4.6, 1)), { iUv: [0.5, 0.125, 0.5, 0.125], iForca: [0.9, 0] }]);
+  // cobertura com fio de luz
+  peca(9.2, 5.5, z, 10.6, 0.42, 19, cl, 0.1, 0.5); peca(9.2, 5.27, z, 10.4, 0.05, 18.8, esc, 0, 0.6); peca(3.88, 5.5, z, 0.06, 0.30, 18.9, az, 0, 0.4, 3.4); for (const s of [-9.53, 9.53]) peca(9.2, 5.5, z + s, 10.5, 0.30, 0.06, az, 0, 0.4, 3.4);
+  for (const s of [-6, -2, 2, 6]) for (const x of [5.6, 11.5]) peca(x, 5.22, z + s, 1.5, 0.05, 0.4, cl, 0, 0.4, 9); for (const s of [-7.6, 7.6]) peca(9.6, 2.7, z + s, 0.42, 5.4, 0.42, aco, 0.6, 0.4);
+  for (const s of [-1, 1]) o.push(['letreiro', M4(9.2, 7.0, z + s * 9.4, 7.2, 1.8, 1, s < 0 ? Math.PI : 0), { iUv: [0.5, 0.125, 0.5, 0.125], iForca: [2.4, 0] }]), peca(9.2, 7.0, z + s * 9.25, 7.4, 2.0, 0.14, esc, 0.2, 0.5);
+  // bombas, mangueira de ar e pilhas de pneus novos
+  for (const s of [-2.6, 2.6]) { peca(9.7, 0.95, z + s, 0.62, 1.5, 0.95, cor(0xd62a1c), 0.1, 0.4); peca(9.38, 1.25, z + s, 0.03, 0.42, 0.66, az, 0, 0.3, 1.8); peca(9.7, 0.25, z + s, 0.9, 0.14, 1.3, cl, 0, 0.7); }
+  for (let k = 0; k < 5; k++) o.push(['pneus', M4(11.6 + (k % 2) * 0.72, 0.18, z - 5.4 + Math.floor(k / 2) * 0.75, 1, 1, 1, k), { iCor: [0.03, 0.03, 0.035] }]);
+  // a oficina aberta
+  peca(21.5, 3.2, z, 12, 6.4, 46, cor(0x3c4a55), 0, 0.8); peca(15.42, 6.0, z, 0.2, 0.9, 46, cor(0xf28a1c), 0, 0.5, 0.25); for (const s of [-14, 0, 14]) { peca(15.44, 2.3, z + s, 0.12, 4.2, 9.5, cor(0xffd9a0), 0, 0.5, 1.5); for (let k = 0; k < 4; k++) peca(15.38, 0.6 + k * 0.95, z + s, 0.1, 0.06, 9.5, esc, 0.4, 0.5); peca(15.3, 1.2, z + s + 2.6, 0.5, 1.9, 1.5, cor(0xb8241a), 0.3, 0.4); }
 }
 
 /** Lista de cópias de um mesmo objeto, regravada quando a rua "anda" um trecho. */
@@ -357,18 +399,20 @@ export class Mundo {
     this.cena = cena; this.base = null; this.cache = new Map();
     const plano = (x0, x1, y, seg = 1, comp = 24) => { const g = new THREE.PlaneGeometry(x1 - x0, 1150, seg, comp); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, -400); return g; };
     this.rua = new THREE.Mesh(plano(-8.7, 8.7, 0, 1, 380), materialRua(T)); this.rua.frustumCulled = false; this.rua.layers.set(1); cena.add(this.rua);
-    const cal = new Malha(); for (const l of [1, -1]) { cal.por(plano(l > 0 ? 8.7 : -14.6, l > 0 ? 15.2 : -8.7, 0.18)); const g = new THREE.PlaneGeometry(1150, 0.18); g.rotateY(l > 0 ? -Math.PI / 2 : Math.PI / 2); cal.por(g, [1, 1, 1], [0, 0, 0, 0], M4(l * 8.7, 0.09, -400)); }
+    const cal = new Malha(); for (const l of [1, -1]) { cal.por(plano(l > 0 ? 8.7 : -15.2, l > 0 ? 15.2 : -8.7, 0.18, 1, 380)); const g = new THREE.PlaneGeometry(1150, 0.18, 380, 1); g.rotateY(l > 0 ? -Math.PI / 2 : Math.PI / 2); cal.por(g, [1, 1, 1], [0, 0, 0, 0], M4(l * 8.7, 0.09, -400)); }
     this.calcada = new THREE.Mesh(cal.geometria(), materialCalcada(T)); cena.add(this.calcada);
     const areia = plano(-50, -14.6, 0.0, 6); { const p = areia.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.05 - Math.max(0, -p.getX(i) - 26) * 0.045); areia.computeVertexNormals(); } this.areia = new THREE.Mesh(areia, materialAreia(T)); cena.add(this.areia);
     const mar = new THREE.PlaneGeometry(1400, 1600); mar.rotateX(-Math.PI / 2); mar.translate(-740, -0.72, -300); this.mar = new THREE.Mesh(mar, materialMar()); cena.add(this.mar);
-    const canal = new THREE.PlaneGeometry(380, PONTE.canal * 2); canal.rotateX(-Math.PI / 2); canal.translate(150, -0.72, 0); this.canal = new THREE.Mesh(canal, this.mar.material); this.ponte = new THREE.Mesh(geometriaPonte(), materialPonte(T)); cena.add(this.canal, this.ponte);
-    const terra = new THREE.PlaneGeometry(700, 1200); terra.rotateX(-Math.PI / 2); terra.translate(365, 0.0, -400); cena.add(new THREE.Mesh(terra, iluminar(new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.9 }), { chave: 'terra', fCor: `if (abs(vMundo.z-uPonteZ)<${PONTE.canal.toFixed(1)}) discard;` })));
+    const canal = new THREE.PlaneGeometry(380, PONTE.canal * 2); canal.rotateX(-Math.PI / 2); canal.translate(150, -0.72, 0); const gp = geometriaPonte(), mp = materialPonte(T); this.pontes = [0, 1].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(canal, this.mar.material), new THREE.Mesh(gp, mp)); cena.add(g); return g; });
+    const terra = new THREE.PlaneGeometry(700, 1200); terra.rotateX(-Math.PI / 2); terra.translate(365, 0.0, -400); cena.add(new THREE.Mesh(terra, iluminar(new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.9 }), { chave: 'terra', fCor: `if (abs(ateAPonte(vMundo.z))<${PONTE.canal.toFixed(1)}) discard;` })));
     this.ceu = ceu(); cena.add(this.ceu);
 
     const sorte = sorteador(99), cubo = new THREE.BoxGeometry(1, 1, 1), folha = texturaFolha(); this.folha = folha[0];
     this.L = {
       predio: new Copias(cena, cubo.clone(), materialPredio(T), 220, { iDim: 3, iSem: 4 }),
-      peca: new Copias(cena, cubo.clone(), materialPeca(T), 7000, { iCor: 3, iMat: 3 }),
+      peca: new Copias(cena, cubo.clone(), materialPeca(T), 8200, { iCor: 3, iMat: 3 }),
+      rail: new Copias(cena, new THREE.BoxGeometry(1, 1, 1, 1, 1, 12), materialPeca(T), 420, { iCor: 3, iMat: 3 }), // guard-rail em gomos de 1 m, para poder amassar
+      pneus: new Copias(cena, pilhaDePneus(), materialPneus(), 520, { iCor: 3 }),
       letreiro: new Copias(cena, new THREE.PlaneGeometry(1, 1), materialLetreiro(), 260, { iUv: 4, iForca: 2 }),
       poste: new Copias(cena, geometriaPoste(), materialPoste(), 64),
       palmeira: new Copias(cena, geometriaPalmeira(sorte), materialPalmeira(T, folha), 120),
@@ -378,9 +422,10 @@ export class Mundo {
   /** Coloca o cenário em volta da distância s. Devolve onde fica o zero da cena. */
   ir(s) {
     const n = Math.floor(s / C); if (n === this.base) return n * C; this.base = n;
-    const zp = n * C - centroDaPonte(n * C + 360); U.uPonteZ.value = this.canal.position.z = this.ponte.position.z = zp; // no máximo uma ponte à vista
+    const p0 = centroDaPonte(n * C), Z = [p0, p0 + PONTE.cada * C].map((q) => n * C - q); U.uPonteZ.value.set(...Z); this.pontes.forEach((g, i) => { g.position.z = Z[i]; g.visible = Z[i] < 260 && Z[i] > -(NT - 1) * C - 100; }); // no máximo duas pontes à vista
+    U.uLugar.value.set((((n * C) / ACOSTAMENTO.bloco) % ACOSTAMENTO.desenho.length + ACOSTAMENTO.desenho.length) % ACOSTAMENTO.desenho.length, ((n % 12) + 12) % 12, n * C - centroDoBox(n * C + 300));
     for (const k in this.L) this.L[k].zerar();
-    for (let i = -1; i < NT - 1; i++) { const t = this.trecho(n + i), dz = -i * C; for (const [k, m, ex] of t) this.L[k].por(m, dz, ex); }
+    for (let i = -1; i < NT - 1; i++) { const t = this.trecho(n + i), dz = -i * C; for (const [k, m, ex] of t) if (k !== 'pneus' || i < 3) this.L[k].por(m, dz, ex); }
     for (const k in this.L) this.L[k].pronto();
     for (const k of this.cache.keys()) if (k < n - 3) this.cache.delete(k);
     return n * C;
@@ -394,62 +439,69 @@ export class Mundo {
     const r = sorteador(n * 7919 + 13), o = [], B = bairro(n), centro = B === 'centro', entre = (a, b) => a + (b - a) * r();
     const peca = (x, y, z, w, h, d, c, met = 0, rug = 0.75, bri = 0, ry = 0) => o.push(['peca', M4(x, y, z, w, h, d, ry), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]);
     // tudo que fica preso na rua acompanha a subida e a descida da ponte
-    const S0 = n * C, comPonte = trechoTemPonte(n), perto = naPonte(S0 + C / 2, C / 2), noCanal = (z, folga = 2) => comPonte && Math.abs(-z - C / 2) < PONTE.canal + folga, H = (z) => altura(S0 - z);
-    const pista = (x, y, z, w, h, d, c, met = 0, rug = 0.75, bri = 0) => {
-      if (!perto) return peca(x, y, z, w, h, d, c, met, rug, bri);
-      const k = Math.ceil(d / 4.1); for (let i = 0; i < k; i++) { const zz = z - d / 2 + ((i + 0.5) * d) / k, m = new THREE.Matrix4().makeRotationX(Math.atan(inclinacao(S0 - zz))).setPosition(0, H(zz), zz); o.push(['peca', m.multiply(M4(x, y, 0, w, h, d / k + (k > 1 ? 0.03 : 0))), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]); }
+    const S0 = n * C, comPonte = trechoTemPonte(n), perto = naPonte(S0 + C / 2, C / 2), noCanal = (z, folga = 2) => comPonte && Math.abs(-z - C / 2) < PONTE.canal + folga, H = (z) => altura(S0 - z), comBox = trechoTemBox(n), zBox = -C / 2;
+    const pista = (x, y, z, w, h, d, c, met = 0, rug = 0.75, bri = 0, tipo = 'peca') => {
+      if (!perto) return o.push([tipo, M4(x, y, z, w, h, d), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]);
+      const k = Math.ceil(d / 4.1); for (let i = 0; i < k; i++) { const zz = z - d / 2 + ((i + 0.5) * d) / k, m = new THREE.Matrix4().makeRotationX(Math.atan(inclinacao(S0 - zz))).setPosition(0, H(zz), zz); o.push([tipo, m.multiply(M4(x, y, 0, w, h, d / k + (k > 1 ? 0.03 : 0))), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]); }
     };
     const aco = cor(0x9aa2a8), escuro = cor(0x15171a), concreto = cor(0x8b8a84), preto = cor(0x0a0a0c);
 
     // mureta de metal, com refletivos, dos dois lados
-    for (const l of [1, -1]) { for (let k = 0; k < 12; k++) { const z = -k * 12 - 6; pista(l * 8.52, 0.62, z, 0.06, 0.30, 12.02, aco, 0.85, 0.38); pista(l * 8.475, 0.62, z, 0.05, 0.07, 12.02, cor(0x6d757b), 0.85, 0.45); } for (let k = 0; k < 36; k++) { pista(l * 8.60, 0.38, -k * 4 - 2, 0.09, 0.76, 0.12, aco, 0.8, 0.5); if (k % 3 === 0) pista(l * 8.445, 0.72, -k * 4 - 2, 0.02, 0.07, 0.09, l > 0 ? cor(0xff2a10) : cor(0xffa51a), 0, 0.3, 1.6); } }
+    for (const l of [1, -1]) { for (let k = 0; k < 12; k++) { const z = -k * 12 - 6; pista(l * 8.52, 0.62, z, 0.06, 0.30, 12.02, aco, 0.85, 0.38, 0, 'rail'); pista(l * 8.475, 0.62, z, 0.05, 0.07, 12.02, cor(0x6d757b), 0.85, 0.45, 0, 'rail'); }
+      for (let k = 0; k < 160; k++) { const z = -k * 0.9 - 0.45; if (acostamento(S0 - z) === 'brita') o.push(['pneus', M4(l * 8.17, 0, z, 1, 1, 1, r() * 6), { iCor: Math.floor(k / 4) % 2 ? [0.75, 0.74, 0.7] : [0.62, 0.05, 0.03] }]); } // pilhas de pneus na brita
+      for (let k = 0; k < 36; k++) { pista(l * 8.60, 0.38, -k * 4 - 2, 0.09, 0.76, 0.12, aco, 0.8, 0.5); if (k % 3 === 0) pista(l * 8.445, 0.72, -k * 4 - 2, 0.02, 0.07, 0.09, l > 0 ? cor(0xff2a10) : cor(0xffa51a), 0, 0.3, 1.6); } }
     // tachinhas ("olhos de gato") nas linhas
     for (let k = 0; k < 12; k++) for (const x of [-3.5, 0, 3.5]) pista(x, 0.012, -k * 12 - 8, 0.11, 0.024, 0.09, cor(0xffe2a8), 0, 0.3, 1.5);
     for (let k = 0; k < 18; k++) for (const x of [-7.15, 7.15]) pista(x, 0.012, -k * 8 - 3, 0.10, 0.024, 0.09, x > 0 ? cor(0xff3318) : cor(0xffa51a), 0, 0.3, 1.3);
     // postes: um lado em 0, 36...; o outro em 18, 54...
     for (let k = 0; k < C / POSTE.passo; k++) { const a = -k * POSTE.passo, b = a - POSTE.passo / 2; o.push(['poste', M4(0, H(a), a)]); o.push(['poste', M4(0, H(b), b, 1, 1, 1, Math.PI)]); }
     // palmeiras
-    for (let k = 0; k < 8; k++) { if (H(-k * 18 - 10) > 1.2) continue; if (!centro || k % 2) o.push(['palmeira', M4(-11.6 + entre(-0.4, 0.4), 0.15, -k * 18 - 9 + entre(-2, 2), 1, entre(0.85, 1.2), 1, entre(0, 6.3))]); if (k % 2 === 0) o.push(['palmeira', M4(11.0 + entre(-0.3, 0.3), 0.15, -k * 18 - 12, 0.9, entre(0.75, 1.0), 0.9, entre(0, 6.3))]); }
+    for (let k = 0; k < 8; k++) { const zp = -k * 18 - 9 + entre(-2, 2); if (comPonte && Math.abs(zp + C / 2) < 40) continue; if (!centro || k % 2) o.push(['palmeira', M4(-11.6 + entre(-0.4, 0.4), 0.15 + H(zp), zp, 1, entre(0.85, 1.2), 1, entre(0, 6.3))]); if (k % 2 === 0 && !(comBox && Math.abs(-k * 18 - 12 - zBox) < 26)) o.push(['palmeira', M4(11.0 + entre(-0.3, 0.3), 0.15 + H(-k * 18 - 12), -k * 18 - 12, 0.9, entre(0.75, 1.0), 0.9, entre(0, 6.3))]); }
+
+    // guarda-corpo na beira da calçada alta: do lado do mar ele vai a subida toda; onde há prédio, só em cima do canal
+    if (perto) for (const l of [1, -1]) for (let z = -1.5; z > -C; z -= 3) { const h = H(z), canal = comPonte && Math.abs(z + C / 2) < PONTE.canal + 2.5; if (h < 0.35 || !(canal || (l < 0 && !centro))) continue;
+      for (const [y, e] of [[1.24, 0.07], [0.82, 0.04], [0.52, 0.04]]) pista(l * 15.02, y, z, e, e, 3, cor(0xb8bec4), 0.6, 0.35); pista(l * 15.02, 0.7, z - 1.5, 0.06, 1.05, 0.08, cor(0xb8bec4), 0.6, 0.35); pista(l * 14.96, 1.17, z, 0.03, 0.03, 3, cor(0x74d8ff), 0, 0.4, 2.2); }
 
     const fileira = (l, xBase, zMin, zMax, h0, h1, frente, de = 0, ate = C) => {
       if (comPonte && !de && ate === C) { const q = C / 2, k = PONTE.canal + 1.5; fileira(l, xBase, zMin, zMax, h0, h1, frente, 0.01, q - k); fileira(l, xBase, zMin, zMax, h0, h1, frente, q + k, C - 0.01); return; } // o canal passa no meio
       let z = de; while (z < ate - 6) {
-        const w = Math.min(entre(zMin, zMax), ate - z), h = Math.round(entre(h0, h1) / 3.1) * 3.1 + 5.8, d = entre(14, 22), x = l * (xBase + d / 2), zc = -(z + w / 2), sem = [r(), r(), r(), r()], est = Math.floor(sem[1] * 4), nc = Math.max(2, Math.floor((w - 0.5) / 3.3)), cw = (w - 0.5) / nc;
-        o.push(['predio', M4(x, h / 2, zc, d, h, w - 0.5), { iDim: [d, h, w - 0.5], iSem: sem }]);
-        const topo = (a, b, c2, y, e, f, g2 = concreto, bri = 0) => peca(x + a, h + y, zc + b, c2, e, f, g2, 0, 0.8, bri);
+        const w = Math.min(frente && perto && H(-z - 8) > 0.02 ? entre(9.5, 13) : entre(zMin, zMax), ate - z), h = Math.round(entre(h0, h1) / 3.1) * 3.1 + 5.8, d = entre(14, 22), x = l * (xBase + d / 2), zc = -(z + w / 2), sem = [r(), r(), r(), r()], est = Math.floor(sem[1] * 4), nc = Math.max(2, Math.floor((w - 0.5) / 3.3)), cw = (w - 0.5) / nc, y0 = frente ? Math.max(H(-z), H(-z - w)) : 0; // na subida, cada prédio nasce na altura da calçada, em cima de uma base de pedra
+        if (y0 > 0.02) peca(x, y0 / 2 - 0.6, zc, d + 0.1, y0 + 1.2, w - 0.45, cor(0x77736a), 0, 0.85);
+        o.push(['predio', M4(x, y0 + h / 2, zc, d, h, w - 0.5), { iDim: [d, h, w - 0.5], iSem: sem }]);
+        const topo = (a, b, c2, y, e, f, g2 = concreto, bri = 0) => peca(x + a, y0 + h + y, zc + b, c2, e, f, g2, 0, 0.8, bri);
         topo(0, 0, d + 0.3, 0.3, 0.7, w - 0.2); topo(entre(-3, 3), entre(-3, 3), 4, 1.9, 3.2, 4.4); topo(entre(-5, 5), entre(-4, 4), 2.2, 1.2, 1.8, 2.2, escuro);
         if (h > 50) { topo(0, 0, 0.18, 6, 11, 0.18, escuro); topo(0, 0, 0.35, 11.6, 0.35, 0.35, cor(0xff1408), 14); }
         if (frente) {
           const xf = l * xBase, zi = -(z + 0.25), and = Math.floor((h - 5.8) / 3.1);
-          peca(xf - l * 0.7, 4.45, zc, 1.5, 0.16, w - 0.6, escuro, 0.2, 0.5); // marquise
+          peca(xf - l * 0.7, y0 + 4.45, zc, 1.5, 0.16, w - 0.6, escuro, 0.2, 0.5); // marquise
           for (let a = 0; a < Math.min(and, 13); a++) for (let c2 = 0; c2 < nc; c2++) {
-            const y = 4.6 + a * 3.1, zz = zi - (c2 + 0.5) * cw, s = r();
+            const y = y0 + 4.6 + a * 3.1, zz = zi - (c2 + 0.5) * cw, s = r();
             if (est === 2) { peca(xf - l * 0.55, y + 0.05, zz, 1.1, 0.14, cw - 0.35, cor(0xbfb8aa), 0, 0.8); peca(xf - l * 1.07, y + 0.58, zz, 0.05, 0.92, cw - 0.40, s < 0.5 ? cor(0x41525a) : cor(0x8a8880), 0.2, 0.3); } else if (est === 0 && s < 0.42) peca(xf - l * 0.22, y + 0.55, zz + (s - 0.2) * 1.5, 0.42, 0.42, 0.72, cor(0xaeb1b0), 0.2, 0.6); else if (est === 1 && c2 === 0) peca(xf - l * 0.12, y + 0.02, zc, 0.3, 0.34, w - 0.7, cor(0xa39c8e), 0, 0.8);
           }
           // letreiro em pé, virado para quem vem
-          if (r() < 0.8) { const i = Math.floor(r() * 16), y = entre(6.6, 9.4), zz = -(z + entre(2, w - 2)), hh = entre(3.4, 5), ww = hh / 2; o.push(['letreiro', M4(xf - l * (0.35 + ww / 2), y, zz, ww, hh, 1), { iUv: [(i % 8) / 8, 1 - (Math.floor(i / 8) + 1) / 4, 1 / 8, 1 / 4], iForca: [5.2, r() < 0.14 ? 1 + r() : 0] }]); peca(xf - l * (0.35 + ww / 2), y, zz - 0.12, ww * 0.78, hh * 0.98, 0.14, preto, 0.3, 0.5); peca(xf - l * 0.2, y + hh * 0.3, zz - 0.12, 0.5, 0.06, 0.06, escuro, 0.6, 0.5); }
-          if (h < 40 && r() < 0.5) { const i = Math.floor(r() * 6), ww = 13, y = h + 4.2, zz = zc + entre(-2, 2), xx = xf + l * 6; o.push(['letreiro', M4(xx, y, zz, ww, ww / 4, 1, l * -0.32), { iUv: [(i % 2) / 2, 1 - (Math.floor(i / 2) + 5) / 8, 1 / 2, 1 / 8], iForca: [2.1, 0] }]); peca(xx, y, zz - 0.2, ww + 0.3, ww / 4 + 0.3, 0.2, preto, 0.3, 0.5, 0, l * -0.32); for (const q of [-4, 0, 4]) peca(xx + q, h + 1.2, zz - 0.3, 0.16, 3.2, 0.16, escuro, 0.6, 0.5); }
+          if (r() < 0.8) { const i = Math.floor(r() * 16), y = y0 + entre(6.6, 9.4), zz = -(z + entre(2, w - 2)), hh = entre(3.4, 5), ww = hh / 2; o.push(['letreiro', M4(xf - l * (0.35 + ww / 2), y, zz, ww, hh, 1), { iUv: [(i % 8) / 8, 1 - (Math.floor(i / 8) + 1) / 4, 1 / 8, 1 / 4], iForca: [5.2, r() < 0.14 ? 1 + r() : 0] }]); peca(xf - l * (0.35 + ww / 2), y, zz - 0.12, ww * 0.78, hh * 0.98, 0.14, preto, 0.3, 0.5); peca(xf - l * 0.2, y + hh * 0.3, zz - 0.12, 0.5, 0.06, 0.06, escuro, 0.6, 0.5); }
+          if (h < 40 && r() < 0.5) { const i = Math.floor(r() * 5), ww = 13, y = y0 + h + 4.2, zz = zc + entre(-2, 2), xx = xf + l * 6; o.push(['letreiro', M4(xx, y, zz, ww, ww / 4, 1, l * -0.32), { iUv: [(i % 2) / 2, 1 - (Math.floor(i / 2) + 5) / 8, 1 / 2, 1 / 8], iForca: [2.1, 0] }]); peca(xx, y, zz - 0.2, ww + 0.3, ww / 4 + 0.3, 0.2, preto, 0.3, 0.5, 0, l * -0.32); for (const q of [-4, 0, 4]) peca(xx + q, y0 + h + 1.2, zz - 0.3, 0.16, 3.2, 0.16, escuro, 0.6, 0.5); }
         }
         z += w;
       }
     };
-    fileira(1, 15.2, 14, 25, centro ? 26 : 22, centro ? 82 : 46, true); fileira(1, 44, 22, 34, 45, centro ? 130 : 88, false);
+    if (comBox) { fileira(1, 15.2, 14, 25, 22, 46, true, 0.01, C / 2 - 24); oficina(peca, o, zBox, cor); fileira(1, 15.2, 14, 25, 22, 46, true, C / 2 + 24, C - 0.01); } else fileira(1, 15.2, 14, 25, centro ? 26 : 22, centro ? 82 : 46, true); fileira(1, 44, 22, 34, 45, centro ? 130 : 88, false);
     if (centro) { fileira(-1, 15.2, 14, 25, 24, 74, true); fileira(-1, 44, 24, 36, 50, 120, false); } else {
       // quiosques, guarda-sóis e bancos do calçadão
-      for (const z of [-34, -106]) { const cl = r() < 0.5 ? cor(0xffb45a) : cor(0xfff0c8); peca(-16.6, 1.5, z, 3.0, 2.6, 5.0, cor(0x2f5d57), 0, 0.6); peca(-15.05, 1.75, z, 0.12, 1.3, 4.2, cl, 0, 0.5, 2.6); peca(-16.2, 2.95, z, 4.6, 0.18, 6.4, cor(0xd9d2c0), 0, 0.7); peca(-14.05, 2.72, z, 0.10, 0.34, 6.2, [cor(0xff5a2a), cor(0x2ad0c0), cor(0xffc21a)][Math.floor(r() * 3)], 0, 0.5, 1.4); }
-      for (let k = 0; k < 6; k++) { const z = -k * 24 - 16; if (noCanal(z)) continue; peca(-13.4, 0.55, z, 0.55, 0.08, 1.9, cor(0x7a5230), 0, 0.6); peca(-13.68, 0.88, z, 0.08, 0.5, 1.9, cor(0x7a5230), 0, 0.6); for (const q of [-0.7, 0.7]) peca(-13.4, 0.35, z + q, 0.4, 0.4, 0.1, escuro, 0.3, 0.6); }
+      for (const z of [-34, -106]) { if (H(z) > 0.3 || H(z - 3) > 0.3 || H(z + 3) > 0.3) continue; const cl = r() < 0.5 ? cor(0xffb45a) : cor(0xfff0c8); peca(-16.6, 1.5, z, 3.0, 2.6, 5.0, cor(0x2f5d57), 0, 0.6); peca(-15.05, 1.75, z, 0.12, 1.3, 4.2, cl, 0, 0.5, 2.6); peca(-16.2, 2.95, z, 4.6, 0.18, 6.4, cor(0xd9d2c0), 0, 0.7); peca(-14.05, 2.72, z, 0.10, 0.34, 6.2, [cor(0xff5a2a), cor(0x2ad0c0), cor(0xffc21a)][Math.floor(r() * 3)], 0, 0.5, 1.4); }
+      for (let k = 0; k < 6; k++) { const z = -k * 24 - 16; if (noCanal(z)) continue; const y0 = H(z); peca(-13.4, y0 + 0.55, z, 0.55, 0.08, 1.9, cor(0x7a5230), 0, 0.6); peca(-13.68, y0 + 0.88, z, 0.08, 0.5, 1.9, cor(0x7a5230), 0, 0.6); for (const q of [-0.7, 0.7]) peca(-13.4, y0 + 0.35, z + q, 0.4, 0.4, 0.1, escuro, 0.3, 0.6); }
       for (let k = 0; k < 5; k++) { const x = entre(-34, -20), z = -entre(4, 140), c2 = [cor(0xd8432a), cor(0xf0b429), cor(0x2a7fb8), cor(0xe8e4da)][Math.floor(r() * 4)]; if (noCanal(z, 3)) continue; peca(x, 1.0, z, 0.05, 2.1, 0.05, cor(0xcccccc), 0.4, 0.5); for (const [w, y] of [[2.2, 1.95], [1.5, 2.1], [0.8, 2.22]]) { peca(x, y, z, w, 0.12, w, c2, 0, 0.8); peca(x, y, z, w, 0.12, w, c2, 0, 0.8, 0, Math.PI / 4); } }
     }
     // pórtico com placas de estrada
-    if (((n % 5) + 5) % 5 === 2 && !comPonte) { const z = -82; for (const x of [-9.1, 9.1]) peca(x, 3.5, z, 0.34, 7, 0.34, aco, 0.8, 0.45); peca(0, 6.9, z, 18.6, 0.3, 0.3, aco, 0.8, 0.45); peca(0, 6.0, z, 18.6, 0.14, 0.14, aco, 0.8, 0.45); [[-3.9, 6], [3.9, 7]].forEach(([x, i]) => { o.push(['letreiro', M4(x, 6.6, z + 0.35, 7.0, 1.75, 1), { iUv: [(i % 2) / 2, 1 - (Math.floor(i / 2) + 5) / 8, 1 / 2, 1 / 8], iForca: [0.85, 0] }]); peca(x, 6.6, z + 0.24, 7.1, 1.85, 0.1, preto, 0.3, 0.5); }); }
+    if (((n % 5) + 5) % 5 === 2 && !comPonte && !comBox && H(-82) < 0.05) { const z = -82; for (const x of [-9.1, 9.1]) peca(x, 3.5, z, 0.34, 7, 0.34, aco, 0.8, 0.45); peca(0, 6.9, z, 18.6, 0.3, 0.3, aco, 0.8, 0.45); peca(0, 6.0, z, 18.6, 0.14, 0.14, aco, 0.8, 0.45); [[-3.9, 6], [3.9, 7]].forEach(([x, i]) => { o.push(['letreiro', M4(x, 6.6, z + 0.35, 7.0, 1.75, 1), { iUv: [(i % 2) / 2, 1 - (Math.floor(i / 2) + 5) / 8, 1 / 2, 1 / 8], iForca: [0.85, 0] }]); peca(x, 6.6, z + 0.24, 7.1, 1.85, 0.1, preto, 0.3, 0.5); }); }
     this.cache.set(n, o); return o;
   }
 }
 
-/** Ambiente (reflexo geral nas latarias): um céu de noite com luzes da cidade, feito uma vez só. */
-export function ambiente(renderer) {
-  const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 d; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(vec3(.05,.07,.12),vec3(.012,.02,.05),smoothstep(0.,.7,y)); c+=vec3(.8,.30,.10)*exp(-max(y,0.)*9.)*exp(-pow(atan(n.x,-n.z),2.)*1.4)*.55; c+=vec3(.32,.17,.08)*exp(-abs(y)*6.)*.5; if(y<0.) c=mix(c,vec3(.018,.019,.024),smoothstep(0.,-.1,y)); gl_FragColor=vec4(c,1.); }' })));
-  const lz = (x, y, z, w, h, d, c, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) })); m.position.set(x, y, z); s.add(m); };
+/** Ambiente (reflexo geral nas latarias): o céu com as luzes da cidade. sol: 1 no pôr do sol, 0 à noite. */
+export function ambiente(renderer, sol = 0) {
+  const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ uniforms: { k: { value: sol }, S: U.uSolD }, side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 d; uniform float k; uniform vec3 S; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(vec3(.05,.07,.12),vec3(.012,.02,.05),smoothstep(0.,.7,y)); c+=vec3(.8,.30,.10)*exp(-max(y,0.)*9.)*exp(-pow(atan(n.x,-n.z),2.)*1.4)*.55; c+=vec3(.32,.17,.08)*exp(-abs(y)*6.)*.5; if(y<0.) c=mix(c,vec3(.018,.019,.024),smoothstep(0.,-.1,y)); float m=max(dot(n,S),0.),yy=max(y,0.); vec3 p=mix(vec3(.17,.27,.50),vec3(.07,.14,.34),yy); p=mix(p,vec3(.80,.38,.34),exp(-yy*5.)*.75); p+=vec3(1.7,.68,.22)*(pow(m,5.)*.8+exp(-yy*12.)*.35*(.4+.6*m)); if(y<0.) p=mix(p,vec3(.10,.075,.07),smoothstep(0.,-.12,y)); c=mix(c,p,k); gl_FragColor=vec4(c,1.); }' })));
+  const lz = (x, y, z, w, h, d, c, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i * (1 - 0.8 * sol)) })); m.position.set(x, y, z); s.add(m); };
   for (let k = -4; k <= 4; k++) { lz(k % 2 ? 7 : -7, 9, k * 9, 1.6, 0.3, 0.9, 0xffa050, 22); }
   for (let k = 0; k < 26; k++) lz(18 + (k % 3) * 2, 3 + ((k * 7) % 19), -34 + k * 2.7, 0.6, 1.3, 1.8, k % 4 ? 0xffb066 : 0x8fc4ff, 2.4); for (let k = 0; k < 12; k++) lz(-20, 2 + ((k * 5) % 11), -34 + k * 6, 0.6, 1.2, 1.5, k % 3 ? 0xffb066 : 0xff5a80, 1.8);
   const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, 0.015).texture; g.dispose(); return t;

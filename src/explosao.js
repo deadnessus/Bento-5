@@ -35,7 +35,7 @@ class Fogo { // bolas de fogo e incêndios: um desenho só, com cópias
             }
             float de=smoothstep(0.,.20,f)*k; if (de<.004) continue; float a=1.-exp(-de*ds/R*9.);
             vec3 fum=(uPoste*.030+vec3(.012,.014,.018))*(1.+p.y*.6)+vec3(.42,.13,.035)*T*T; C+=(1.-A)*a*(brasa(T)+fum*(1.-T)); A+=(1.-A)*a; }
-          float perto=smoothstep(R*.35,R*.95,length(ro)); gl_FragColor=vec4(C,A)*perto; if (A<.003) discard; }`,
+          float perto=smoothstep(R*.35,R*.95,length(ro)); gl_FragColor=vec4(C*mix(.38,1.,smoothstep(R*1.1,R*3.2,length(ro))),A)*perto; /* de perto o fogo ofusca menos: a tela não fica branca */ if (A<.003) discard; }`,
     });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 18; cena.add(this.mesh); this.n = 0; this.lista = [];
   }

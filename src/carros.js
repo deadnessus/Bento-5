@@ -262,10 +262,11 @@ function faixaDeLuz(malha, sup, xs, yDe, alt, sai, frente, cor, brilho, esp = 0.
 }
 const serie = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
 
-export const BRILHO = { nada: 0, lanterna: 1, farol: 2, vermelha: 3, azul: 4, disco: 5, desenho: 6, fogo: 7 };
+export const BRILHO = { nada: 0, lanterna: 1, farol: 2, vermelha: 3, azul: 4, disco: 5, desenho: 6, fogo: 7, re: 8 };
 
 function pecasEsporte(m, md, sup) {
   const preto = [0.012, 0.012, 0.014], cromo = [0.75, 0.76, 0.78], fosco = [0, 0, 0.55, 0], met = [0, 1, 0.22, 0];
+  for (const l of [1, -1]) faixaDeLuz(m, sup, serie(l * 0.40, l * 0.54, 4), () => 0.715, 0.022, 0.013, false, [0.92, 0.96, 1], BRILHO.re); // luz de ré
   const xs = [...serie(-0.86, 0.86, 40)];
   faixaDeLuz(m, sup, xs, (x) => 0.80 - 0.03 * (x / 0.86) ** 2, 0.034, 0.016, false, [1, 0.02, 0.015], BRILHO.lanterna);
   for (const l of [1, -1]) { // ganchos da lanterna nas pontas
@@ -604,17 +605,30 @@ const TRECHO = {
     else if (tp==4) totalEmissiveRadiance += vCor*(.12 + 40.*vLuz.z);
     else if (tp==5) totalEmissiveRadiance += vec3(1.,.22,.03)*vLuz.x*3.;
     else if (tp==6) totalEmissiveRadiance += vCor*1.5;
-    else if (tp==7) totalEmissiveRadiance += vec3(.25,.5,1.)*max(0.,vLuz.y)*9.;`,
+    else if (tp==7) totalEmissiveRadiance += vec3(.25,.5,1.)*max(0.,vLuz.y)*9.;
+    else if (tp==8) totalEmissiveRadiance += vCor*(.10+16.*vLuz.z);`,
   chave: 'carro',
 };
+/** Estragos do carro do jogador: frente, traseira, lado esquerdo e lado direito (0 a 1). */
+export const DANOS = { uDanos: { value: new THREE.Vector4() } };
+const GLSL_DANO = /* glsl */`uniform vec4 uDanos; varying vec3 vPc;
+  float ruidoD(vec3 p){ return sin(p.x*4.1+p.y*2.7)*sin(p.y*5.3+p.z*3.1)*.5+sin(p.z*7.7+p.x*6.1)*.3; }
+  float danoEm(vec3 p){ return max(max(uDanos.x*smoothstep(-1.1,-2.1,p.z),uDanos.y*smoothstep(1.2,2.1,p.z)),max(uDanos.z*smoothstep(-.45,-.85,p.x),uDanos.w*smoothstep(.45,.85,p.x))); }`;
 
-export function materialCarro(texturas, verniz) {
+export function materialCarro(texturas, verniz, dano = false) {
   const mat = verniz ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.045 }) : new THREE.MeshStandardMaterial();
   mat.envMapIntensity = 1.15;
   const un = { tCor: { value: texturas?.[0] || null }, tMat: { value: texturas?.[1] || null }, tNor: { value: texturas?.[2] || null } };
   if (!texturas) return iluminar(mat, { ...TRECHO, uniforms: un, chave: 'roda', vPars: `${TRECHO.vPars} varying vec3 vRoda, vEixo;`, vCorpo: `${TRECHO.vCorpo} vRoda=position; vEixo=mat3(instanceMatrix)*vec3(1.,0.,0.);`, fPars: `${TRECHO.fPars} varying vec3 vRoda, vEixo;`,
     fNormal: `{ float ra=length(vRoda.yz), fx=fwidth(vRoda.x); vec3 ex=normalize((viewMatrix*vec4(vEixo,0.)).xyz); // sulcos do pneu
       if (ra>.975) { float s=sin(vRoda.x*29.); normal=normalize(normal+ex*s*abs(s)*1.5*uNormal*(1.-smoothstep(.03,.10,fx))); diffuseColor.rgb*=1.-.75*uNormal*smoothstep(.55,.95,-cos(vRoda.x*29.)); } }` });
+  if (dano) return iluminar(mat, { ...TRECHO, uniforms: { ...un, ...DANOS }, chave: 'carro-dano', fMat: 'material.clearcoat *= uPbr*pint*(1.-.8*arr_);', vPars: `${TRECHO.vPars} ${GLSL_DANO}`, fPars: `${TRECHO.fPars} ${GLSL_DANO} float arr_=0.;`,
+    vCorpo: `${TRECHO.vCorpo} vPc=position; { float d=danoEm(position); if (d>.02 && position.y>.2) { vec3 c=normalize(position-vec3(0.,.5,clamp(position.z,-1.4,1.4))); transformed -= c*d*(.045+.075*max(0.,ruidoD(position*1.3+2.))); } }`, // a lataria afunda onde bateu
+    fCor: `${TRECHO.fCor} { float d=danoEm(vPc); if (d>.02) { // arranhões: a tinta sai e aparece o metal
+      vec2 u=abs(vPc.x)>.72?vPc.zy:vec2(vPc.x,vPc.y+vPc.z*.6); float px=length(fwidth(u)), ma=texture2D(uRuido,u*.31+.3).r, r1=texture2D(uRuido,u*vec2(.07,.55)+.17).r, r2=texture2D(uRuido,u*vec2(.11,.42)+.61).g, r3=texture2D(uRuido,vec2(u.x*.33+u.y*.2,u.y*.5)+.8).b;
+      float onde=smoothstep(.62-.30*d,.78-.30*d,ma), risco=max(max(1.-smoothstep(0.,.010+px*.5,abs(r1-.50)),1.-smoothstep(0.,.012+px*.5,abs(r2-.46))),.7*(1.-smoothstep(0.,.008+px*.5,abs(r3-.52))));
+      arr_=risco*onde*min(1.,d*1.6); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.50,.52),arr_*.85); rug_=mix(rug_,.42,arr_); met_=mix(met_,.8,arr_);
+      float su=smoothstep(.50,.78,texture2D(uRuido,u*.5+.05).g)*d*.5; diffuseColor.rgb*=1.-su; rug_=mix(rug_,.75,su); } }` });
   return iluminar(mat, { ...TRECHO, uniforms: un, fMat: verniz ? 'material.clearcoat *= uPbr*pint;' : '', chave: verniz ? 'carro-verniz' : 'carro' });
 }
 
@@ -641,7 +655,7 @@ export function criarFrotas() {
     const proj = projecao(comp, nome === 'suv' ? 1.7 : topo, md.y0), m = new Malha(), p = new Pincel(tam, proj), sup = lataria(md, m, proj);
     pecas(m, md, sup); pintar(p, md, sup);
     if (rodas) rodasFixas(m, md.eixos.map((z, i) => [z, md.roda[i]]), md.bitola[0], md.larguraRoda[0]);
-    F[nome] = new Frota(m.geometria(), materialCarro(p.texturas(), verniz), max); F[nome].pinceis = p;
+    F[nome] = new Frota(m.geometria(), materialCarro(p.texturas(), verniz, nome === 'esporte'), max); F[nome].pinceis = p;
   };
   fazer('esporte', 2048, pinturaEsporte, pecasEsporte, 1, true, false);
   fazer('policia', 2048, pinturaPolicia, pecasPolicia, 14, true, false);
@@ -649,7 +663,7 @@ export function criarFrotas() {
   fazer('suv', 1024, (p, md, s) => pinturaComum(p, md, s, true), (m, md, s) => pecasComum(m, md, s, true), 12, false, true);
   for (const [n, f, q] of [['onibus', onibus, 6], ['caminhao', caminhao, 6], ['tanque', tanque, 2]]) { const o = f(); F[n] = new Frota(o.malha.geometria(), materialCarro(o.pincel.texturas(), false), q); F[n].pinceis = o.pincel; }
   F.rodas = new Frota(geometriaRoda(), materialCarro(null, false), 60);
-  for (const [n, f, q] of [['tambor', tambor, 18], ['cone', cone, 20], ['cavalete', cavalete, 10], ['estilhaco', estilhaco, 60]]) F[n] = new Frota(f().malha.geometria(), materialCarro(null, false), q);
+  for (const [n, f, q] of [['tambor', tambor, 18], ['cone', cone, 54], ['cavalete', cavalete, 10], ['estilhaco', estilhaco, 60]]) F[n] = new Frota(f().malha.geometria(), materialCarro(null, false), q);
   return F;
 }
 export const CORES_TRANSITO = [0xd9dce0, 0x15171b, 0x8c9299, 0x6d1015, 0x123a6b, 0xe9b10a, 0x24433a, 0xb9bdc3, 0x3a2d26, 0xf2f3f4].map((c) => new THREE.Color(c));

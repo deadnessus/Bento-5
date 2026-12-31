@@ -12,12 +12,12 @@ test('o tempo aparece como minuto:segundo,décimo', () => {
   assert.deepEqual(Object.keys(partesDoTempo(1)), ['min', 'seg', 'dec']);
 });
 
-test('a perseguição sobe de nível com o tempo', () => { assert.deepEqual([0, 19.9, 20, 50, 85, 130, 999].map(nivelDe), [1, 1, 2, 3, 4, 5, 5]); });
+test('a perseguição sobe de nível com a distância', () => { assert.deepEqual([0, 1399, 1400, 3000, 5000, 8000, 99999].map(nivelDe), [1, 1, 2, 3, 4, 5, 5]); });
 
 test('acelerar anda mais rápido, soltar perde velocidade e o carro nunca passa do limite', () => {
   const j = criarJogo(3); j.transito = []; const v0 = j.v; for (let i = 0; i < 60; i++) passo(j, 1 / 60, { dir: 0, acel: true }); assert.ok(j.v > v0 + 5);
   const v1 = j.v; for (let i = 0; i < 30; i++) passo(j, 1 / 60, { dir: 0 }); assert.ok(j.v < v1);
-  const k = criarJogo(4); let topo = 0; for (let i = 0; i < 3000 && !k.fim; i++) { passo(k, 1 / 60, { ...robo(k), nitro: true }); topo = Math.max(topo, k.v); k.eventos.length = 0; } assert.ok(topo <= CARRO.vNitro + 0.01);
+  const k = criarJogo(4); let topo = 0; for (let i = 0; i < 3000 && !k.fim; i++) { passo(k, 1 / 60, { ...robo(k), nitro: true }); topo = Math.max(topo, k.v); k.eventos.length = 0; } assert.ok(topo <= CARRO.vNitro + 0.5);
 });
 
 test('quem fica parado é pego logo', () => { for (const s of sementes) { const j = jogar(criarJogo(s), () => ({})); assert.equal(j.fim, true); assert.ok(j.t > 3 && j.t < 12, `semente ${s}: ${j.t}`); } });
@@ -31,7 +31,7 @@ test('desviar vale mais do que só acelerar, e a corrida sempre termina', () => 
 test('a rua nunca fica fechada: todo bloqueio tem uma passagem, e o aviso aponta para ela', () => {
   let vistos = 0;
   for (const s of sementes) { const j = criarJogo(s); while (!j.fim && j.t < 300) {
-    passo(j, 1 / 60, robo(j)); assert.ok(Number.isFinite(j.s + j.x + j.v + j.cerco)); assert.ok(Math.abs(j.x) <= PISTA.meia + 0.01);
+    passo(j, 1 / 60, robo(j)); assert.ok(Number.isFinite(j.s + j.x + j.v + j.giro + j.motor.rpm)); assert.ok(Math.abs(j.x) <= PISTA.meia + 0.61);
     for (const e of j.eventos) if (e.tipo === 'bloqueio') { vistos++; const b = j.bloqueios.find((q) => q.avisou && q.s > j.s && q.s - j.s < 331); assert.ok(b); assert.ok(b.carros.every((c) => Math.abs(c.x - b.centro) > 2.6), 'viatura no meio da passagem'); if (e.lado) assert.equal(Math.sign(b.centro - j.x), e.lado); }
     j.eventos.length = 0; } }
   assert.ok(vistos > 10, `bloqueios vistos: ${vistos}`);

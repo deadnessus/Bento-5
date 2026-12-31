@@ -9,17 +9,18 @@ export class Particulas {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     for (const x of [this.a, this.b, this.c]) x.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPos', this.a); g.setAttribute('iCor', this.b); g.setAttribute('iVel', this.c); this.g = g;
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uRuido: U.uRuido },
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uRuido: U.uRuido, uSol: U.uSol },
       vertexShader: 'attribute vec4 iPos, iCor, iVel; varying vec2 q; varying vec4 vC; varying float vT; void main(){ q=position.xy; vC=iCor; vT=iVel.w; vec4 p=viewMatrix*vec4(iPos.xyz,1.); vec2 o=position.xy*iPos.w; if (iVel.w<0.) { vec3 v=(viewMatrix*vec4(iVel.xyz,0.)).xyz; vec2 d=normalize(v.xy+vec2(1e-4)); o=d*position.x*(iPos.w+length(v)*.012)+vec2(-d.y,d.x)*position.y*iPos.w*.35; } p.xy+=o; gl_Position=projectionMatrix*p; }',
-      fragmentShader: 'varying vec2 q; varying vec4 vC; varying float vT; uniform sampler2D uRuido; void main(){ float r=dot(q,q); if(r>1.) discard; if (vT<0.) { gl_FragColor=vec4(vC.rgb*(1.-r),0.); return; } float n=texture2D(uRuido,q*.16+vT).g; float a=vC.a*(1.-r)*(1.-r)*smoothstep(.15,.8,n+.25*(1.-r)); gl_FragColor=vec4(vC.rgb*a,a); }' });
+      fragmentShader: 'varying vec2 q; varying vec4 vC; varying float vT; uniform sampler2D uRuido; uniform float uSol; void main(){ float r=dot(q,q); if(r>1.) discard; if (vT<0.) { gl_FragColor=vec4(vC.rgb*(1.-r),0.); return; } float n=texture2D(uRuido,q*.16+vT).g; float a=vC.a*(1.-r)*(1.-r)*smoothstep(.15,.8,n+.25*(1.-r)); gl_FragColor=vec4(vC.rgb*mix(vec3(1.),vec3(2.5,1.9,1.7),uSol)*a,a); }' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.layers.set(1); cena.add(this.mesh);
   }
-  /** x, z na cena da rua (s em metros), y acima da rua, v = velocidade no mundo. tipo: 'agua', 'fumaca', 'faisca' */
+  limpar() { for (const p of this.p) p.vida = 0; }
+  /** x, z na cena da rua (s em metros), y acima da rua, v = velocidade no mundo. tipo: 'agua', 'fumaca', 'faisca', 'pedra' */
   soltar(tipo, x, y, s, vx, vy, vs, tam, vida, cor, alfa) { const p = this.p[this.i = (this.i + 1) % this.max]; Object.assign(p, { tipo, x, y: y + altura(s), s, vx, vy, vs, tam, vida, total: vida, cor, alfa, sem: Math.random() }); }
   andar(dt, base) {
     let n = 0;
     for (const p of this.p) {
-      if (p.vida <= 0) continue; p.vida -= dt; if (p.vida <= 0) continue; const k = p.vida / p.total, fa = p.tipo === 'faisca';
+      if (p.vida <= 0) continue; p.vida -= dt; if (p.vida <= 0) continue; const k = p.vida / p.total, fa = p.tipo === 'faisca' || p.tipo === 'pedra';
       p.x += p.vx * dt; p.y += p.vy * dt; p.s += p.vs * dt; if (fa) { p.vy -= 15 * dt; const chao = altura(p.s) + 0.03; if (p.y < chao) { p.y = chao; p.vy *= -0.4; } } else { p.vy *= 1 - 1.6 * dt; p.vx *= 1 - 1.2 * dt; p.vs *= 1 - 2.2 * dt; p.tam += dt * (p.tipo === 'agua' ? 1.5 : 1.9); }
       this.a.setXYZW(n, p.x, p.y, -(p.s - base), p.tam); const al = p.alfa * (fa ? k : Math.min(1, (1 - k) * 8) * k); this.b.setXYZW(n, p.cor[0] * (fa ? al : 1), p.cor[1] * (fa ? al * k : 1), p.cor[2] * (fa ? al * k : 1), al); this.c.setXYZW(n, p.vx, p.vy, -p.vs, fa ? -1 : p.sem); n++;
     }
