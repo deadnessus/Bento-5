@@ -1,12 +1,14 @@
-// O painel de telemetria (conta-giros, marcha, km/h, turbo, motor, pneus, freio, gasolina) e a faixa do mapa, desenhados
-// em 2D. Desenha umas 20 vezes por segundo, para não pesar no celular.
+// O painel do carro, no estilo dos simuladores de corrida: uma barra de giros curva, a marcha grande no meio, os km/h e o
+// tempo da volta, tudo em SVG. Também o mapa: na corrida, o circuito visto de cima (SVG); na fuga, a avenida de lado (canvas).
+// Atualiza umas 20 vezes por segundo e só mexe no que mudou, para não pesar no celular.
 import { FISICA, PONTE, CHICANE } from './config.js';
 import { altura, centroDoBox, vistaDeCima, rumo, naPonte, ilha } from './pista.js';
 import { psi } from './dinamica.js';
 
 const C = { branco: '#f3f7f1', fraco: '#ffffff80', fundo: '#0b1220b8', trilho: '#ffffff2e', amarelo: '#ffc21a', vermelho: '#ff3b47', azul: '#35c8ff', verde: '#5fe08a' };
-const limitar = (v, a, b) => Math.min(b, Math.max(a, v));
+const limitar = (v, a, b) => Math.min(b, Math.max(a, v)), NS = 'http://www.w3.org/2000/svg';
 const corDoCalor = (c) => (c < 62 ? '#5cb8ff' : c < 118 ? C.verde : c < 135 ? C.amarelo : C.vermelho);
+const relogio = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')},${Math.floor((t * 10) % 10)}`;
 
 class Quadro { // um canvas que acompanha o tamanho dele na tela
   constructor(el) { this.el = el; this.x = el.getContext('2d'); }
@@ -15,46 +17,52 @@ class Quadro { // um canvas que acompanha o tamanho dele na tela
   caixa(x, y, w, h, r, cor) { const c = this.x; c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = cor; c.fill(); }
 }
 
-export class Painel {
-  constructor(tele, mapa) { this.t = new Quadro(tele); this.m = new Quadro(mapa); this.n = 0; this.cor = () => '#fff'; }
-  desenhar(j, dt, tempo) { this.n -= dt; if (this.n > 0) return; this.n = 0.045; this.telemetria(j, tempo); if (j.corrida) this.tracado(j, tempo); else this.mapa(j, tempo); }
+/** Escreve num elemento só quando o valor mudou. */
+class Peca { constructor(el) { this.el = el; this.v = {}; } por(k, v) { if (this.v[k] === v) return; this.v[k] = v; k === 'texto' ? (this.el.textContent = v) : this.el.setAttribute(k, v); } }
 
-  telemetria(j, tempo) {
-    const q = this.t; if (!q.comecar()) return; const c = q.x, { w, h } = q, R = Math.min(h / 2 - 3, w * 0.24), cx = w / 2, cy = h - R - 1, k = R / 60, mo = j.motor, rpm = limitar(mo.rpm / 8000, 0, 1), de = Math.PI * 0.78, ate = Math.PI * 2.22, em = (p) => de + (ate - de) * p, corte = FISICA.corte / 8000;
-    q.caixa(1, cy - R * 0.80, w - 2, R * 1.80, 16 * k, C.fundo); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fillStyle = '#0b1220e6'; c.fill();
-    // conta-giros
-    c.lineCap = 'butt'; const arco = (a, b, r, l, cor) => { c.beginPath(); c.arc(cx, cy, r, em(a), em(b)); c.lineWidth = l; c.strokeStyle = cor; c.stroke(); };
-    arco(0, 1, R - 6 * k, 8 * k, C.trilho); arco(6900 / 8000, 1, R - 6 * k, 8 * k, '#ff3b4766'); arco(0, Math.min(rpm, 6900 / 8000), R - 6 * k, 8 * k, C.branco); if (rpm > 6900 / 8000) arco(6900 / 8000, rpm, R - 6 * k, 8 * k, C.vermelho);
-    for (let i = 0; i <= 8; i++) { const a = em(i / 8), r1 = R - 11 * k, r2 = R - 15 * k; c.beginPath(); c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); c.lineWidth = 1.6 * k; c.strokeStyle = i >= 7 ? C.vermelho : C.fraco; c.stroke(); }
-    { const a = em(rpm), s = Math.sin(a), o = Math.cos(a); c.beginPath(); c.moveTo(cx + o * (R - 26 * k), cy + s * (R - 26 * k)); c.lineTo(cx + o * (R - 2 * k), cy + s * (R - 2 * k)); c.lineWidth = 2.6 * k; c.strokeStyle = C.amarelo; c.stroke(); }
-    // turbo: arco fininho por dentro
-    { const p = mo.turbo; arco(0, 1, R - 20 * k, 3 * k, '#ffffff1c'); if (p > 0.02) arco(0, p, R - 20 * k, 3 * k, C.azul); }
-    q.texto(String(Math.round(Math.abs(j.v) * 3.6)), cx, cy + 19 * k, 35 * k); q.texto('km/h', cx, cy + 31 * k, 10.5 * k, C.fraco, 'center', 800);
-    q.texto(mo.re ? 'R' : String(mo.marcha), cx, cy - 11 * k, 30 * k, rpm > corte * 0.93 ? C.vermelho : C.amarelo); q.texto(`${psi(mo).toFixed(0)} PSI`, cx, cy + 50 * k, 10.5 * k, C.azul, 'center', 800);
-    // coluna da esquerda: pneus e freio
-    const lado = cx - R - 8 * k, miudo = lado < 74, tl = Math.max(10, 11 * k), y0 = cy - R * 0.80; { const x0 = 8 * k + 2, lw = lado - 8 * k, pw = Math.max(9, 11 * k), ph = 19 * k, gx = Math.min(30 * k, lw * 0.42), ox = x0 + 2;
-      j.calor.forEach((t, i) => { const x = ox + (i % 2) * gx, y = y0 + 9 * k + (i > 1 ? ph + 6 * k : 0); q.caixa(x, y, pw, ph, 3 * k, C.trilho); const v = ph * (1 - j.gasto * 0.85); q.caixa(x, y + ph - v, pw, v, 3 * k, corDoCalor(t)); });
-      const xt = ox + gx + pw + 6 * k; if (!miudo) { q.texto('Pneus', xt, y0 + 21 * k, tl, C.fraco, 'left', 800); q.texto(`${Math.round((1 - j.gasto) * 100)}%`, xt, y0 + 37 * k, 15 * k, j.gasto > 0.6 ? C.vermelho : C.branco, 'left'); q.texto(`${Math.round((j.calor[2] + j.calor[3]) / 2)} °C`, xt, y0 + 51 * k, tl, C.fraco, 'left', 800); }
-      const fy = y0 + 2 * ph + 23 * k, fr = limitar((j.freio - 60) / 820, 0, 1); q.texto(miudo ? 'Freio' : `Freio ${Math.round(j.freio)} °C`, ox, fy + 7 * k, tl, j.freio > FISICA.freioCansa ? C.vermelho : C.fraco, 'left', 800); q.caixa(ox, fy + 11 * k, lw - 6 * k, 5 * k, 3 * k, C.trilho); q.caixa(ox, fy + 11 * k, (lw - 6 * k) * fr, 5 * k, 3 * k, fr > 0.5 ? C.vermelho : C.amarelo);
-      const luz = (t, x, liga, acesa) => { const lg = t.length * 7.2 * k + 7 * k; q.caixa(x, fy + 21 * k, lg, 13 * k, 4 * k, acesa ? C.amarelo : '#ffffff18'); q.texto(t, x + lg / 2, fy + 31.5 * k, 10.5 * k, acesa ? '#15120a' : liga ? C.branco : '#ffffff45', 'center', 900); return x + lg + 4 * k; }; luz('TC', luz('ABS', ox, j.abs, j.luzAbs > 0), j.ctrl, j.luzCtrl > 0); }
-    // coluna da direita: motor, gasolina e nitro
-    { const x0 = cx + R + 10 * k, lw = w - x0 - 10 * k, linha = (y, nome, valor, p, cor, blocos) => { q.texto(nome, x0, y, tl, C.fraco, 'left', 800); if (valor) q.texto(valor, x0 + lw, y, tl + 1, cor === C.vermelho ? C.vermelho : C.branco, 'right'); if (blocos) for (let i = 0; i < 10; i++) q.caixa(x0 + (i * lw) / 10, y + 4 * k, lw / 10 - 1.5, 7 * k, 1.5 * k, i < Math.round(p * 10) ? cor : C.trilho); else { q.caixa(x0, y + 4 * k, lw, 6 * k, 3 * k, C.trilho); q.caixa(x0, y + 4 * k, lw * limitar(p, 0, 1), 6 * k, 3 * k, cor); } };
-      const f = j.forca, pisca = Math.sin(tempo * 7) > 0; linha(y0 + 19 * k, 'Motor', `${Math.round(f * 100)}%`, f, f > 0.6 ? C.verde : f > 0.3 ? C.amarelo : C.vermelho, true); linha(y0 + 48 * k, miudo ? 'Gás' : 'Gasolina', '', j.tanque, j.tanque < 0.18 && pisca ? C.vermelho : C.amarelo); linha(y0 + 76 * k, 'Nitro', '', j.nitro, C.azul); }
+const X0 = 26, LARG = 428, arco = (d) => `M${X0} ${62 + d}Q240 ${-6 + d} ${X0 + LARG} ${62 + d}`, yArco = (p, d) => 62 + d - 136 * p * (1 - p); // a barra curva: x anda junto com o giro
+const BARRAS = [['pneus', 'Pneus'], ['freio', 'Freio'], ['motor', 'Motor'], ['gas', 'Gasolina'], ['nitro', 'Nitro']];
+
+export class Painel {
+  constructor(tele, circuito, faixa) { this.svg = tele; this.ci = circuito; this.m = new Quadro(faixa); this.n = 0; this.cor = () => '#fff'; this.montar(); }
+  desenhar(j, dt, tempo) { this.n -= dt; if (this.n > 0) return; this.n = 0.045; this.telemetria(j, tempo); if (j.corrida) this.tracado(j); else this.mapa(j, tempo); }
+
+  montar() {
+    const risca = Array.from({ length: 9 }, (_, i) => { const p = i / 8, x = X0 + LARG * p, y = yArco(p, 0); return `<text x="${x}" y="${y + 25}" class="mil${i >= 7 ? ' alto' : ''}">${i}</text>`; }).join('');
+    this.svg.innerHTML = `<defs><clipPath id="corte-giro"><rect id="p-giro" x="0" y="-20" width="0" height="120"/></clipPath><clipPath id="corte-turbo"><rect id="p-turbo" x="0" y="-20" width="0" height="120"/></clipPath><clipPath id="corte-fim"><rect x="${X0 + LARG * 0.8625}" y="-20" width="90" height="120"/></clipPath></defs>
+<path class="fundo" d="M6 66Q240 -22 474 66L474 138Q474 150 462 150L18 150Q6 150 6 138Z"/>
+<path class="trilho" d="${arco(0)}"/><path class="fim" clip-path="url(#corte-fim)" d="${arco(0)}"/><path id="p-barra" clip-path="url(#corte-giro)" d="${arco(0)}"/>
+<path class="turbo0" d="${arco(10)}"/><path class="turbo" clip-path="url(#corte-turbo)" d="${arco(10)}"/>${risca}
+<text id="p-marcha" x="240" y="107">1</text><text id="p-abs" class="luz" x="186" y="104">ABS</text><text id="p-tc" class="luz" x="296" y="104">TC</text>
+<text id="p-rotulo" class="rot" x="100" y="88">Volta</text><text id="p-volta" x="100" y="113">0:00,0</text>
+<text id="p-kmh" x="398" y="106">0</text><text class="rot" x="398" y="119">km/h</text>
+${BARRAS.map(([k, n], i) => { const x = 20 + i * 89.5; return `<text class="nome" id="p-n-${k}" x="${x}" y="133">${n}</text><rect class="caixa" x="${x}" y="137" width="82" height="6" rx="3"/><rect id="p-${k}" x="${x}" y="137" width="82" height="6" rx="3"/>`; }).join('')}`;
+    this.p = {}; for (const e of this.svg.querySelectorAll('[id]')) this.p[e.id.slice(2)] = new Peca(e);
   }
 
-  /** O traçado da corrida visto de cima, no canto: as ruas, as pontes (azul), onde a rua se divide e todos os pilotos. */
-  tracado(j, tempo) {
-    const q = this.m; if (!q.comecar()) return; const c = q.x, { w, h } = q; let M = this.vista;
-    if (!M || M.p !== j.pista || M.w !== w || M.h !== h) { // o desenho fixo fica pronto numa figura à parte
-      const L = vistaDeCima(j.pista), a = Math.atan2(L[L.length - 1][0], L[L.length - 1][1]), co = Math.cos(a), se = Math.sin(a), G = L.map(([x, y, s]) => [x * co - y * se, x * se + y * co, s]), X = G.map((g) => g[0]), Y = G.map((g) => g[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), k = Math.min((w - 26) / Math.max(1, x1 - x0), (h - 26) / (y1 - y0));
-      const T = G.map(([x, y, s]) => [w / 2 + (x - (x0 + x1) / 2) * k, h / 2 - (y - (y0 + y1) / 2) * k, s]), f = document.createElement('canvas'), r = Math.min(2, devicePixelRatio || 1); f.width = Math.round(w * r); f.height = Math.round(h * r); const g = f.getContext('2d'); g.scale(r, r); g.lineCap = g.lineJoin = 'round'; M = this.vista = { p: j.pista, w, h, T, f, a };
-      const linha = (l, cor, se2, lado = 0) => { g.lineWidth = l; g.strokeStyle = cor; g.beginPath(); let on = false; T.forEach(([x, y, s], i) => { if (se2 && !se2(s)) { on = false; return; } if (lado) { const n = T[Math.min(T.length - 1, i + 1)], p = T[Math.max(0, i - 1)], dx = n[0] - p[0], dy = n[1] - p[1], z = Math.hypot(dx, dy) || 1, e = lado * ilha(s) * 0.34; x -= (dy / z) * e; y += (dx / z) * e; } on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }); g.stroke(); };
-      for (const [l, cor] of [[7, '#0b1220'], [3.6, '#f3f7f1']]) { linha(l, cor, (s) => ilha(s) < 1); linha(l * 0.8, cor, (s) => ilha(s) > 0, 1); linha(l * 0.8, cor, (s) => ilha(s) > 0, -1); } linha(3.6, C.azul, (s) => naPonte(s, 20));
-      for (const [s, cor] of [[j.pista.largada, C.verde], [j.pista.chegada, C.vermelho]]) { const i = T.findIndex((t) => t[2] >= s), [x, y] = T[i], [a1, b1] = T[Math.max(0, i - 1)], z = Math.hypot(x - a1, y - b1) || 1, nx = -(y - b1) / z, ny = (x - a1) / z; g.lineWidth = 4; g.strokeStyle = '#0b1220'; g.beginPath(); g.moveTo(x - nx * 8, y - ny * 8); g.lineTo(x + nx * 8, y + ny * 8); g.stroke(); g.lineWidth = 2.4; g.strokeStyle = cor; g.stroke(); }
+  telemetria(j, tempo) {
+    const p = this.p, mo = j.motor, r = limitar(mo.rpm / 8000, 0, 1), k = mo.rpm / FISICA.corte, alto = k > 0.965, quase = k > 0.86, cor = alto ? C.vermelho : quase ? C.amarelo : C.branco;
+    p.giro.por('width', (X0 + LARG * r).toFixed(1)); p.barra.por('style', `stroke:${cor}`); p.turbo.por('width', (X0 + LARG * limitar(mo.turbo, 0, 1)).toFixed(0)); p.marcha.por('texto', mo.re ? 'R' : String(mo.marcha)); p.marcha.por('style', `fill:${alto ? C.vermelho : C.amarelo}`);
+    p.kmh.por('texto', String(Math.round(Math.abs(j.v) * 3.6))); p.abs.por('class', `luz${j.abs ? ' tem' : ''}${j.luzAbs > 0 ? ' on' : ''}`); p.tc.por('class', `luz${j.ctrl ? ' tem' : ''}${j.luzCtrl > 0 ? ' on' : ''}`);
+    if (j.corrida) { p.rotulo.por('texto', `Volta ${Math.min(j.volta, j.pista.voltas)}`); p.volta.por('texto', relogio(j.tVolta || 0)); } else { p.rotulo.por('texto', `Km ${(j.km || 0) + 1}`); p.volta.por('texto', relogio(j.t - (j.tKm || 0))); }
+    const barra = (n, v, c, mal) => { p[n].por('width', (82 * limitar(v, 0, 1)).toFixed(1)); p[n].por('fill', c); p[`n-${n}`].por('class', `nome${mal ? ' mal' : ''}`); }, pisca = Math.sin(tempo * 7) > 0, f = j.forca, fr = limitar((j.freio - 60) / 820, 0, 1);
+    barra('pneus', 1 - j.gasto * 0.85, corDoCalor((j.calor[2] + j.calor[3]) / 2), j.gasto > 0.6); barra('freio', fr, fr > 0.5 ? C.vermelho : C.amarelo, j.freio > FISICA.freioCansa); barra('motor', f, f > 0.6 ? C.verde : f > 0.3 ? C.amarelo : C.vermelho, f < 0.35); barra('gas', j.tanque, j.tanque < 0.18 && pisca ? C.vermelho : C.amarelo, j.tanque < 0.18); barra('nitro', j.nitro, C.azul);
+    this.svg.dataset.psi = psi(mo).toFixed(0);
+  }
+
+  /** O circuito visto de cima: as ruas, as pontes (azul), onde a rua se divide, a largada e todos os pilotos. */
+  tracado(j) {
+    let M = this.vista; if (!M || M.p !== j.pista) {
+      const L = vistaDeCima(j.pista), X = L.map((g) => g[0]), Y = L.map((g) => -g[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), k = 176 / Math.max(x1 - x0, y1 - y0), T = L.map(([x, y, s]) => [100 + (x - (x0 + x1) / 2) * k, 100 + (-y - (y0 + y1) / 2) * k, s]);
+      const linha = (se, lado = 0) => { let d = '', on = false; T.forEach(([x, y, s], i) => { if (!se(s)) { on = false; return; } if (lado) { const n = T[Math.min(T.length - 1, i + 1)], a = T[Math.max(0, i - 1)], dx = n[0] - a[0], dy = n[1] - a[1], z = Math.hypot(dx, dy) || 1, e = lado * ilha(s) * 0.62; x -= (dy / z) * e; y += (dx / z) * e; } d += `${on ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; on = true; }); return d; };
+      const ruas = linha((s) => ilha(s) < 1.5) + linha((s) => ilha(s) > 0, 1) + linha((s) => ilha(s) > 0, -1), [a, b] = T, z = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / z, ny = (b[0] - a[0]) / z;
+      this.ci.innerHTML = `<rect class="fundo" width="200" height="200" rx="18"/><path class="borda" d="${ruas}"/><path class="rua" d="${ruas}"/><path class="ponte" d="${linha((s) => naPonte(s, 24))}"/><path class="largada0" d="M${a[0] - nx * 11} ${a[1] - ny * 11}L${a[0] + nx * 11} ${a[1] + ny * 11}"/><path class="largada" d="M${a[0] - nx * 11} ${a[1] - ny * 11}L${a[0] + nx * 11} ${a[1] + ny * 11}"/>`;
+      M = this.vista = { p: j.pista, T, k, quem: new Map() }; const g = document.createElementNS(NS, 'g'); this.ci.append(g); for (const c of [...j.corredores].filter((c) => c !== j)) { const o = document.createElementNS(NS, 'circle'); o.setAttribute('r', 5.6); g.append(o); M.quem.set(c.id, new Peca(o)); }
+      const eu = document.createElementNS(NS, 'path'); eu.setAttribute('class', 'eu'); eu.setAttribute('d', 'M0 -12L8.6 9.6L0 5L-8.6 9.6Z'); this.ci.append(eu); M.eu = new Peca(eu);
     }
-    q.caixa(0, 0, w, h, 12, '#0b122099'); c.drawImage(M.f, 0, 0, w, h); const T = M.T, em = (s) => { const i = limitar((s - T[0][2]) / 40, 0, T.length - 1.001), n = Math.floor(i), k = i - n; return [T[n][0] + (T[n + 1][0] - T[n][0]) * k, T[n][1] + (T[n + 1][1] - T[n][1]) * k]; };
-    for (const o of [...j.corredores].sort((a, b) => b.lugar - a.lugar)) if (o !== j) { const [x, y] = em(o.s); c.beginPath(); c.arc(x, y, 4, 0, 7); c.fillStyle = this.cor(o); c.fill(); c.lineWidth = 1.3; c.strokeStyle = '#fff'; c.stroke(); }
-    const [x, y] = em(j.s), a = rumo(j.s) - M.a, s = 8.5; c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.72, s * 0.8); c.lineTo(0, s * 0.42); c.lineTo(-s * 0.72, s * 0.8); c.closePath(); c.fillStyle = C.amarelo; c.fill(); c.lineWidth = 1.8; c.strokeStyle = '#15120a'; c.stroke(); c.restore();
+    const p = j.pista, T = M.T, em = (s) => { const i = ((((s - p.largada) % p.volta) + p.volta) % p.volta) / 32, n = Math.min(T.length - 2, Math.floor(i)), k = i - n; return [T[n][0] + (T[n + 1][0] - T[n][0]) * k, T[n][1] + (T[n + 1][1] - T[n][1]) * k]; };
+    for (const c of j.corredores) if (c !== j) { const o = M.quem.get(c.id), [x, y] = em(c.s); if (!o) continue; o.por('cx', x.toFixed(1)); o.por('cy', y.toFixed(1)); o.por('fill', this.cor(c)); }
+    const [x, y] = em(j.s); M.eu.por('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(((rumo(j.s) - rumo(p.largada)) * 180) / Math.PI).toFixed(0)})`);
   }
 
   // A rua vista de lado: a polícia atrás, você, e o que vem pela frente (pontes, box, bloqueio, tanque, cones e bandeira)

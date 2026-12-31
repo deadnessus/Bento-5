@@ -17,10 +17,11 @@
   <div id="relogio"><small id="rotulo-tempo">Seu tempo</small><b id="tempo"><i>0</i>:<i>0</i><i>0</i>,<i>0</i></b><span id="pena-hud"></span><span id="km-hud"></span><span id="melhor-hud"></span><span id="setores"></span></div>
   <div id="espelho"></div>
   <div id="cerco"><span id="policia-hud">Polícia</span><canvas id="mapa"></canvas></div>
-  <div id="lugar"></div>
+  <div id="lugar"><b><span id="lugar-n">1</span><small id="lugar-de">/8</small></b><i></i><b><small>Volta </small><span id="volta-n">1</span><small id="volta-de">/3</small></b></div>
   <div id="luzes"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="alerta" role="status"></div>
-  <canvas id="telemetria"></canvas>
+  <svg id="telemetria" viewBox="0 0 480 152"></svg>
+  <svg id="circuito" viewBox="0 0 200 200"></svg>
 </div>
 <div id="nivel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <button id="btn-camera" type="button" aria-label="Trocar a câmera"><svg viewBox="0 0 24 24"><path d="M3 7h9a2 2 0 0 1 2 2v1.6L20 7v10l-6-3.6V15a2 2 0 0 1-2 2H3z"/></svg></button>
@@ -72,7 +73,7 @@
 
 <section id="tela-corrida" class="cartaz" hidden>
   <h2>Corrida</h2>
-  <p>Várias ruas até a chegada, sem polícia. Pegue as caixas secretas e atire nos outros pilotos. Eles também atiram em você!</p>
+  <p>Três voltas por várias ruas, sem polícia. Pegue as caixas secretas e atire nos outros pilotos. Eles também atiram em você!</p>
   <div class="escolha"><b>Pilotos</b><div class="opcoes" role="group" aria-label="Quantos pilotos"><button data-pilotos="4" type="button">4</button><button data-pilotos="8" type="button">8</button><button data-pilotos="12" type="button">12</button><button data-pilotos="16" type="button">16</button></div></div>
   <p class="miudo">Mais pilotos, ruas mais largas.</p>
   <button id="btn-correr" class="amarelo" type="button">Correr contra os bots</button>
@@ -112,7 +113,7 @@
   <h2 id="chegada-titulo">Chegada!</h2>
   <p id="chegada-tempo">0:00,0</p>
   <p id="chegada-recorde"></p>
-  <p id="chegada-setores"></p>
+  <p id="chegada-voltas"></p>
   <ol id="chegada-lista"></ol>
   <div class="botoes-fim"><button id="btn-correr-de-novo" class="amarelo" type="button">Correr de novo</button><button id="btn-chegada-menu" type="button">Voltar ao início</button></div>
 </section>

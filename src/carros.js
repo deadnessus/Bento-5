@@ -626,7 +626,7 @@ export function materialCarro(texturas, verniz, dano = false) {
       if (ra>.975) { float s=sin(vRoda.x*29.); normal=normalize(normal+ex*s*abs(s)*1.5*uNormal*(1.-smoothstep(.03,.10,fx))); diffuseColor.rgb*=1.-.75*uNormal*smoothstep(.55,.95,-cos(vRoda.x*29.)); } }` });
   if (dano) return iluminar(mat, { ...TRECHO, uniforms: { ...un, ...DANOS }, chave: 'carro-dano', fMat: 'material.clearcoat *= uPbr*pint*(1.-.8*arr_);', vPars: `${TRECHO.vPars} ${GLSL_DANO}`, fPars: `${TRECHO.fPars} ${GLSL_DANO} float arr_=0.;`,
     vCorpo: `${TRECHO.vCorpo} vPc=position; vMeu=gl_InstanceID==0?1.:0.; { float d=danoEm(position); if (d>.02 && position.y>.2) { vec3 c=normalize(position-vec3(0.,.5,clamp(position.z,-1.4,1.4))); transformed -= c*d*(.045+.075*max(0.,ruidoD(position*1.3+2.))); } }`, // a lataria afunda onde bateu
-    fCor: `${TRECHO.fCor} { float d=danoEm(vPc); if (d>.02) { // arranhões: a tinta sai e aparece o metal
+    fCor: `${TRECHO.fCor.replace('uPerto.w>.5', 'uPerto.w>.5&&(uPerto.w<1.5||vMeu<.5)')} { float d=danoEm(vPc); if (d>.02) { // arranhões: a tinta sai e aparece o metal
       vec2 u=abs(vPc.x)>.72?vPc.zy:vec2(vPc.x,vPc.y+vPc.z*.6); float px=length(fwidth(u)), ma=texture2D(uRuido,u*.31+.3).r, r1=texture2D(uRuido,u*vec2(.07,.55)+.17).r, r2=texture2D(uRuido,u*vec2(.11,.42)+.61).g, r3=texture2D(uRuido,vec2(u.x*.33+u.y*.2,u.y*.5)+.8).b;
       float onde=smoothstep(.62-.30*d,.78-.30*d,ma), risco=max(max(1.-smoothstep(0.,.010+px*.5,abs(r1-.50)),1.-smoothstep(0.,.012+px*.5,abs(r2-.46))),.7*(1.-smoothstep(0.,.008+px*.5,abs(r3-.52))));
       arr_=risco*onde*min(1.,d*1.6); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.50,.52),arr_*.85); rug_=mix(rug_,.42,arr_); met_=mix(met_,.8,arr_);

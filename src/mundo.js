@@ -1,7 +1,7 @@
 // O cenário: rua reta à beira-mar, montada em trechos de 144 m que se repetem com sorteio. Tudo que aparece muitas vezes
 // (prédios, janelas acesas, sacadas, postes, palmeiras, mureta, tachinhas, letreiros) usa instanciamento.
 import * as THREE from 'three';
-import { PISTA, PONTE, ACOSTAMENTO, BOX, TRILHO, ILHA } from './config.js';
+import { PISTA, PONTE, ACOSTAMENTO, BOX, TRILHO, ILHA, CORRIDA } from './config.js';
 import { altura, inclinacao, naPonte, trechoTemPonte, centroDaPonte, acostamento, trechoTemBox, centroDoBox, noBox, pista as qualPista, ilha, curvatura, rumo, montarCurva } from './pista.js';
 import { sorteador } from './jogo.js';
 import { U, iluminar, mapaDeNormais, POSTE, NSOMBRA, NBURACO, NMANCHA, GLSL_AMASSO } from './materiais.js';

@@ -164,7 +164,7 @@ export class Render {
     const esp = op.espelho && this.q.espelho;
     if (esp && (this.quadro % 2 || !this.temEspelho)) { U.uReflexoLiga.value = 0; r.setRenderTarget(this.rtEspelho); r.clear(); r.render(this.cena, this.camEspelho); this.temEspelho = true; }
     U.uReflexoLiga.value = ef.reflexo ? 1 : 0;
-    { const m = cam.matrixWorld.elements; U.uPerto.value.set(m[12], m[13], m[14], 1); } if (comSombra) U.uMapaC.value.w = this.q.sombra.amostras; r.setRenderTarget(this.rtCena); r.clear(); r.render(this.cena, cam); U.uPerto.value.w = 0; this.info = { chamadas: r.info.render.calls, triangulos: r.info.render.triangles };
+    { const m = cam.matrixWorld.elements; U.uPerto.value.set(m[12], m[13], m[14], this.dentro ? 2 : 1); } if (comSombra) U.uMapaC.value.w = this.q.sombra.amostras; r.setRenderTarget(this.rtCena); r.clear(); r.render(this.cena, cam); U.uPerto.value.w = 0; this.info = { chamadas: r.info.render.calls, triangulos: r.info.render.triangles };
     const inv = this.mVol.uniforms.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); const V = this.mVol.uniforms, K = this.mComp.uniforms, F = this.mFim.uniforms;
     V.tProf.value = K.tProf.value = this.rtCena.depthTexture; V.uCam.value.setFromMatrixPosition(cam.matrixWorld); K.uCam.value.copy(V.uCam.value); K.uInv.value.copy(inv);
     if (ef.volume) this.passe(this.mVol, this.rtVol);
