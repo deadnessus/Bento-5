@@ -6,6 +6,7 @@ import { criarCorrida, passoCorrida, pilotar } from './corrida.js';
 import { Arsenal, frotasDaCorrida, CORES_BOTS } from './arsenal.js';
 import { solEm } from './clima.js';
 import { U, NSOMBRA, NBURACO, criarRuido, carregarTexturas } from './materiais.js';
+import { carregarCarro, PINTURA, VIDRO_ESCURO } from './modelo.js';
 import { criarFrotas, MODELOS, CORES_TRANSITO, DANOS } from './carros.js';
 import { Mundo, ambiente, bairro } from './mundo.js';
 import { Render, FILTROS } from './render.js';
@@ -30,7 +31,7 @@ try { Object.assign(salvo, JSON.parse(localStorage.getItem(CHAVE) || '{}')); } c
 const guardar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(salvo)); } catch { /* aba privada */ } };
 
 const CORES = [['laranja', '#ff4a08'], ['amarelo', '#ffc400'], ['branco', '#e9edf2'], ['azul', '#0a53d6'], ['preto', '#14161b']];
-const cena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1200); cam.layers.enable(1);
+const cena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1200); cam.layers.enable(1); cam.layers.enable(3);
 let arsenal, marcas, bandeiras, fita, tv, chama = 0; // fita: o replay que está passando
 const rec = new Gravador(), painel = new Painel($('telemetria'), $('circuito'), $('mapa'));
 let R, mundo, F, part, chuva, clarao, ex, estado = 'carregando', j, ultimo = 0, relogio = 0, base = 0, camera = { modo: 'menu', t: 0 }, tremor = 0, dano = 0, corCarro = new THREE.Color(CORES[0][1]), girando = 0, fimT = 0;
@@ -43,8 +44,9 @@ async function comecar() {
   R = new Render($('tela'), cena);
   let a = 20261; U.uRuido.value = criarRuido(() => (a = (a * 48271) % 2147483647) / 2147483647);
   const b = $('btn-fugir'); await Promise.all([600, 800, 900].map((p) => document.fonts.load(`${p} 30px Overpass`, 'AÇÃO').catch(() => 0)));
+  const vemOCarro = carregarCarro('./modelos/carro.glb').catch((e) => { console.warn('O modelo do carro não abriu; uso o carro simples.', e); return null; });
   const T = await carregarTexturas(['asfalto', 'calcada', 'parede', 'palmeira', 'areia'], (k) => { b.textContent = `Carregando ${Math.round(k * 100)}%`; });
-  AMB.forEach((a) => { a.t = ambiente(R.r, a.k); }); mundo = new Mundo(cena, T); F = { ...criarFrotas(), ...frotasDaCorrida() }; arsenal = new Arsenal(cena); for (const k in F) cena.add(F[k].mesh); R.sombras = new Sombras(F, mundo);
+  AMB.forEach((a) => { a.t = ambiente(R.r, a.k); }); mundo = new Mundo(cena, T); F = { ...criarFrotas(await vemOCarro, PINTURA, VIDRO_ESCURO), ...frotasDaCorrida() }; arsenal = new Arsenal(cena); for (const k in F) cena.add(F[k].mesh, ...(F[k].partes || []).map((f) => f.mesh)); R.sombras = new Sombras(F, mundo);
   part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena); ex = new Explosoes(cena, F, part, clarao); marcas = new Marcas(cena); bandeiras = fazerBandeiras();
   aplicarPreferencias(); cenaDoMenu(); ajustar(); aquecer(); requestAnimationFrame(quadro);
   b.textContent = 'Fugir'; b.disabled = $('btn-corrida').disabled = false; estado = estado === 'carregando' ? 'menu' : estado; atualizarRecorde();
@@ -302,12 +304,13 @@ const QL = new THREE.Quaternion(), EIXO_X = new THREE.Vector3(1, 0, 0);
 function matriz(x, y, s, giro, incl = 0, arf = 0, ladeira = 0) { Q.setFromEuler(E.set(arf, giro, incl, 'YXZ')); if (ladeira) Q.premultiply(QL.setFromAxisAngle(EIXO_X, ladeira)); return MIL.compose(P.set(x, y, -(s - base)), Q, UM); }
 const alturaDe = (c) => altura(c.s) + (c.ar || 0); // onde o carro está: a altura da rua mais o quanto ele voou
 function doCarro(c, giro, incl = 0, arf = 0, dy = 0) { const k = c.capota || 0, g = giro + (c.roda || 0), h = 0.62; return matriz(c.x + h * Math.sin(k) * Math.cos(g), alturaDe(c) + dy + h * (1 - Math.cos(k)), c.s, g, incl + k, arf, c.arfa || 0); } // roda: rodopiando; capota: rolando em volta do meio do carro
-function rodas(md, m, dir, gira, freio) { const m0 = m.clone(); md.eixos.forEach((ez, e) => { for (const l of [1, -1]) { Q.setFromEuler(E.set(0, (e ? 0 : dir) + (l < 0 ? Math.PI : 0), 0, 'YXZ')); const r = new THREE.Matrix4().compose(P.set(l * md.bitola[e], md.roda[e], ez), Q, S3.set(md.larguraRoda[e], md.roda[e], md.roda[e])); r.multiply(new THREE.Matrix4().makeRotationX(l < 0 ? gira : -gira)); F.rodas.por(r.premultiply(m0), BR, freio); } }); }
+function rodas(md, m, dir, gira, freio) { const m0 = m.clone(), FR = md === MODELOS.esporte && F.rodasE ? F.rodasE : F.rodas; md.eixos.forEach((ez, e) => { for (const l of [1, -1]) { Q.setFromEuler(E.set(0, (e ? 0 : dir) + (l < 0 ? Math.PI : 0), 0, 'YXZ')); const r = new THREE.Matrix4().compose(P.set(l * md.bitola[e], md.roda[e], ez), Q, S3.set(md.larguraRoda[e], md.roda[e], md.roda[e])); if (FR === F.rodasE && F.pincas && Math.hypot(m0.elements[12] - FR.olho.x, m0.elements[14] - FR.olho.z) < 16) F.pincas.por(MP.multiplyMatrices(m0, r), BR); r.multiply(MR.makeRotationX(l < 0 ? gira : -gira)); FR.por(r.premultiply(m0), BR, freio); } }); }
+const MP = new THREE.Matrix4(), MR = new THREE.Matrix4();
 function luz(i, x, y, z, raio, r, g, b) { U.uPL.value[i].set(x, y, z, raio); U.uPLc.value[i].set(r, g, b); }
 function sombra(i, c, giro, w, l, f = 1 / (1 + (c.ar || 0) * 1.7)) { U.uSombra.value[i].set(c.x, -(c.s - base), Math.sin(giro), Math.cos(giro)); U.uSombraT.value[i].set(w, l, f); }
 
 function montar() {
-  base = mundo.ir(ondeOlhar()); mundo.torcer(j.s); for (const k in F) F[k].zerar(); clarao.zerar(); arsenal.zerar(); let ns = 0; const z0 = -(j.s - base);
+  base = mundo.ir(ondeOlhar()); mundo.torcer(j.s); for (const k in F) { F[k].zerar(); if (F[k].olho) { F[k].olho.set(cam.position.x, 0, cam.position.z); F[k].raio = R.nomeQ === 'leve' ? 20 : 34; } } clarao.zerar(); arsenal.zerar(); let ns = 0; const z0 = -(j.s - base);
   const rola = limitar(j.susp.r * 0.0052, -0.075, 0.075), arf = limitar(j.susp.p * 0.0042, -0.055, 0.042), giro = j.giro; // a suspensão inclina o carro: para trás na arrancada, para a frente na freada e para fora na curva
   if (j.queimado) j.fuligem = Math.min(0.85, (j.fuligem || 0) + 0.04); else if (j.corrida && j.fuligem) j.fuligem = Math.max(0, j.fuligem - 0.01); DANOS.uDanos.value.set(j.danos.frente, j.danos.tras, j.danos.esq, j.danos.dir); { const A = U.uAmasso.value; for (let i = 0; i < A.length; i++) { const a = j.amassos[i]; if (a) A[i].set(-(a.s - base), a.lado, a.fundo); else A[i].z = 0; } } if (j.trilho) U.uTrilho.value = j.trilho;
   const re = !!j.motor.re, fogo = chama > 0 ? Math.sin((1 - chama / 0.2) * Math.PI) : 0, hj = alturaDe(j), lj = Math.tan(j.arfa || 0), m = doCarro(j, giro, rola, arf, mola.y); F.esporte.por(m, corCarro, j.fuligem ? -j.fuligem : j.freando && !re ? 1 : 0, j.usandoNitro ? 1 : fogo * 0.5, re ? 1 : 0, j.forca > 0 ? 1 : 0.25); rodas(MODELOS.esporte, doCarro(j, giro), -limitar(j.esterco || 0, -0.5, 0.5), girando, j.freando ? 0.4 + 0.6 * limitar((j.freio - 150) / 400, 0, 1) || 0.6 : 0); sombra(ns++, j, giro, 0.86, 2.0);

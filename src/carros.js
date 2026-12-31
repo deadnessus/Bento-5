@@ -250,7 +250,7 @@ export function lataria(md, malha, proj) {
 }
 
 /** Faixa de luz que acompanha a curva da frente ou da traseira. */
-function faixaDeLuz(malha, sup, xs, yDe, alt, sai, frente, cor, brilho, esp = 0.02) {
+export function faixaDeLuz(malha, sup, xs, yDe, alt, sai, frente, cor, brilho, esp = 0.02) {
   const g = new THREE.BufferGeometry(), v = [], I = [], s = frente ? -1 : 1;
   xs.forEach((x, k) => {
     const y = yDe(x), z = sup.pontaEm(x, y, frente);
@@ -260,11 +260,11 @@ function faixaDeLuz(malha, sup, xs, yDe, alt, sai, frente, cor, brilho, esp = 0.
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(I); g.computeVertexNormals();
   malha.por(g, cor, [0, 0, 0.3, brilho]);
 }
-const serie = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
+export const serie = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
 
 export const BRILHO = { nada: 0, lanterna: 1, farol: 2, vermelha: 3, azul: 4, disco: 5, desenho: 6, fogo: 7, re: 8 };
 
-function pecasEsporte(m, md, sup) {
+export function pecasEsporte(m, md, sup, semRetrovisor = false) { // o modelo de modelos/carro.glb nasce daqui (ferramentas/fazer-carro.mjs)
   const preto = [0.012, 0.012, 0.014], cromo = [0.75, 0.76, 0.78], fosco = [0, 0, 0.55, 0], met = [0, 1, 0.22, 0];
   for (const l of [1, -1]) faixaDeLuz(m, sup, serie(l * 0.40, l * 0.54, 4), () => 0.715, 0.022, 0.013, false, [0.92, 0.96, 1], BRILHO.re); // luz de ré
   const xs = [...serie(-0.86, 0.86, 40)];
@@ -272,10 +272,9 @@ function pecasEsporte(m, md, sup) {
   for (const l of [1, -1]) { // ganchos da lanterna nas pontas
     faixaDeLuz(m, sup, serie(l * 0.60, l * 0.86, 10), () => 0.715, 0.016, 0.012, false, [1, 0.02, 0.015], BRILHO.lanterna);
     faixaDeLuz(m, sup, serie(l * 0.46, l * 0.86, 14), (x) => 0.565 + 0.03 * ((Math.abs(x) - 0.46) / 0.4), 0.018, 0.006, true, [0.9, 0.96, 1], BRILHO.farol);
-    for (const [x, y] of [[0.55, 0.52], [0.66, 0.53], [0.76, 0.54]]) m.por(caixa(0.07, 0.035, 0.03, 0.006), [0.92, 0.97, 1], [0, 0, 0.2, BRILHO.farol], M4(l * x, y, sup.pontaEm(x, y, true) - 0.002, 0, -l * 0.35, 0));
+    if (!semRetrovisor) for (const [x, y] of [[0.55, 0.52], [0.66, 0.53], [0.76, 0.54]]) m.por(caixa(0.07, 0.035, 0.03, 0.006), [0.92, 0.97, 1], [0, 0, 0.2, BRILHO.farol], M4(l * x, y, sup.pontaEm(x, y, true) - 0.002, 0, -l * 0.35, 0));
     // retrovisor
-    m.por(caixa(0.20, 0.115, 0.10, 0.03), [1, 1, 1], [1, 0.4, 0.35, 0], M4(l * 0.97, 0.935, -0.50, 0, l * 0.12, l * 0.05));
-    m.por(caixa(0.14, 0.03, 0.05, 0.01), preto, fosco, M4(l * 0.86, 0.885, -0.50, 0, 0, l * 0.35));
+    if (!semRetrovisor) { m.por(caixa(0.20, 0.115, 0.10, 0.03), [1, 1, 1], [1, 0.4, 0.35, 0], M4(l * 0.97, 0.935, -0.50, 0, l * 0.12, l * 0.05)); m.por(caixa(0.14, 0.03, 0.05, 0.01), preto, fosco, M4(l * 0.86, 0.885, -0.50, 0, 0, l * 0.35)); }
     // saia lateral
     m.por(caixa(0.05, 0.05, 1.86, 0.012), preto, fosco, M4(l * 0.945, 0.165, -0.02));
     // escapamentos
@@ -590,11 +589,11 @@ function rodasFixas(m, eixos, x, larg) {
 const TRECHO = {
   vPars: 'attribute vec3 aCor; attribute vec4 aMat; attribute vec3 iCor; attribute vec4 iLuz; varying vec3 vCor, vTinta; varying vec4 vMat, vLuz; varying vec2 vUvC;',
   vCorpo: 'vCor=aCor; vMat=aMat; vTinta=iCor; vLuz=iLuz; vUvC=uv;',
-  fPars: 'uniform vec4 uPerto; uniform sampler2D tCor, tMat, tNor; varying vec3 vCor, vTinta; varying vec4 vMat, vLuz; varying vec2 vUvC;',
+  fPars: 'uniform vec4 uPerto; uniform vec3 uTinta; uniform sampler2D tCor, tMat, tNor; varying vec3 vCor, vTinta; varying vec4 vMat, vLuz; varying vec2 vUvC;',
   fCor: `
     if (uPerto.w>.5) { float dp=distance(vMundo,uPerto.xyz); if (dp<3.7 && (dp-1.9)/1.8<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard; }
     float pint = 0.;
-    if (vMat.x < -.5) { vec3 c = texture2D(tCor, vUvC).rgb, q = texture2D(tMat, vUvC).rgb; pint = q.b; diffuseColor.rgb = c + vTinta*pint; rug_ = q.r; met_ = q.g; }
+    if (vMat.x < -.5) { vec3 c = texture2D(tCor, vUvC).rgb, q = texture2D(tMat, vUvC).rgb; pint = q.b; diffuseColor.rgb = c + vTinta*pint; rug_ = mix(q.r, uTinta.x, pint*uTinta.z); met_ = mix(q.g, uTinta.y, pint*uTinta.z); if (uTinta.z>.5) { float pf=1.-smoothstep(.0006,.0020,length(fwidth(vUvC))); diffuseColor.rgb *= 1.+pint*pf*.55*(texture2D(uRuido, vUvC*46.).b-.5); } }
     else { pint = vMat.x; diffuseColor.rgb = vCor*mix(vec3(1.), vTinta, pint); rug_ = vMat.z; met_ = vMat.y; }
     if (vLuz.x < 0.) { float n = texture2D(uRuido, vMundo.zy*.23+vMundo.x*.11).r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012+.030*n), -vLuz.x*smoothstep(.15,.45,n+.25)); rug_ = mix(rug_,.88,-vLuz.x); met_ *= 1.+vLuz.x; pint *= 1.+vLuz.x; } // queimado: fuligem fosca, sem verniz
     if (uPbr < .5) { rug_ = .8; met_ = 0.; }`,
@@ -617,10 +616,11 @@ const GLSL_DANO = /* glsl */`uniform vec4 uDanos; varying vec3 vPc; varying floa
   float ruidoD(vec3 p){ return sin(p.x*4.1+p.y*2.7)*sin(p.y*5.3+p.z*3.1)*.5+sin(p.z*7.7+p.x*6.1)*.3; }
   float danoEm(vec3 p){ return vMeu*max(max(uDanos.x*smoothstep(-1.1,-2.1,p.z),uDanos.y*smoothstep(1.2,2.1,p.z)),max(uDanos.z*smoothstep(-.45,-.85,p.x),uDanos.w*smoothstep(.45,.85,p.x))); }`;
 
-export function materialCarro(texturas, verniz, dano = false) {
-  const mat = verniz ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.045 }) : new THREE.MeshStandardMaterial();
-  mat.envMapIntensity = 1.15;
-  const un = { tCor: { value: texturas?.[0] || null }, tMat: { value: texturas?.[1] || null }, tNor: { value: texturas?.[2] || null } };
+export function materialCarro(texturas, verniz, dano = false, pronto = null) {
+  const mat = pronto || (verniz ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.045 }) : new THREE.MeshStandardMaterial());
+  mat.envMapIntensity = pronto?.transparent ? 1.7 : 1.15;
+  const un = { uTinta: { value: new THREE.Vector3(mat.roughness, mat.metalness, pronto ? 1 : 0) }, tCor: { value: texturas?.[0] || null }, tMat: { value: texturas?.[1] || null }, tNor: { value: texturas?.[2] || null } };
+  if (mat.transparent) return iluminar(mat, { ...TRECHO, uniforms: un, chave: 'vidro-do-carro', fMat: 'material.clearcoat *= uPbr;', fFim: 'diffuseColor.a = vLuz.x<-.3 ? 1. : mix(opacity, .97, pow(1.-saturate(dot(normal, normalize(vViewPosition))), 3.));' }); // de frente dá para ver o piloto; de lado o vidro vira espelho
   if (!texturas) return iluminar(mat, { ...TRECHO, uniforms: un, chave: 'roda', vPars: `${TRECHO.vPars} varying vec3 vRoda, vEixo;`, vCorpo: `${TRECHO.vCorpo} vRoda=position; vEixo=mat3(instanceMatrix)*vec3(1.,0.,0.);`, fPars: `${TRECHO.fPars} varying vec3 vRoda, vEixo;`,
     fNormal: `{ float ra=length(vRoda.yz), fx=fwidth(vRoda.x); vec3 ex=normalize((viewMatrix*vec4(vEixo,0.)).xyz); // sulcos do pneu
       if (ra>.975) { float s=sin(vRoda.x*29.); normal=normalize(normal+ex*s*abs(s)*1.5*uNormal*(1.-smoothstep(.03,.10,fx))); diffuseColor.rgb*=1.-.75*uNormal*smoothstep(.55,.95,-cos(vRoda.x*29.)); } }` });
@@ -650,14 +650,28 @@ export class Frota {
   pronto() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.cor.needsUpdate = true; this.luz.needsUpdate = true; }
 }
 
-export function criarFrotas() {
+/** Frota com três desenhos do mesmo carro: detalhado de perto, simples de longe e simples para o reflexo da rua e o retrovisor.
+ *  Camadas: 3 = só a câmera do jogo; 4 = só o reflexo e o retrovisor. */
+export class FrotaNiveis extends Frota {
+  constructor(geoLonge, mat, max, perto, longe) { super(geoLonge, mat, max); this.mesh.layers.set(4); this.perto = perto; this.longe = longe; perto.forEach((f) => f.mesh.layers.set(3)); longe.mesh.layers.set(3); this.olho = new THREE.Vector3(); this.raio = 34; }
+  get partes() { return [...this.perto, this.longe]; }
+  zerar() { super.zerar(); this.partes.forEach((f) => f.zerar()); }
+  por(m, cor, ...l) { const i = this.n; super.por(m, cor, ...l); const e = m.elements, d = Math.hypot(e[12] - this.olho.x, e[14] - this.olho.z); if ((this.umPorCarro && i < this.umPorCarro) || d < this.raio) this.perto.forEach((f) => f.por(m, cor, ...l)); else this.longe.por(m, cor, ...l); }
+  pronto() { super.pronto(); this.partes.forEach((f) => f.pronto()); }
+}
+/** A mesma geometria, com cores e luzes de outra frota. */
+const irma = (g) => { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'aCor', 'aMat']) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); return o; };
+
+/** modelo: o que veio de modelos/carro.glb (src/modelo.js). Sem ele, o carro de corrida é montado aqui mesmo, como os outros. */
+export function criarFrotas(modelo = null, tinta = null, vidro = null) {
   const F = {};
   const fazer = (nome, tam, pintar, pecas, max, verniz, rodas) => {
     const md = MODELOS[nome], comp = md.corpo[md.corpo.length - 1][0] - md.corpo[0][0] + 0.16, topo = Math.max(...md.corpo.map((l) => l[7])) + 0.03;
     const proj = projecao(comp, nome === 'suv' ? 1.7 : topo, md.y0), m = new Malha(), p = new Pincel(tam, proj), sup = lataria(md, m, proj);
     pecas(m, md, sup); pintar(p, md, sup);
     if (rodas) rodasFixas(m, md.eixos.map((z, i) => [z, md.roda[i]]), md.bitola[0], md.larguraRoda[0]);
-    F[nome] = new Frota(m.geometria(), materialCarro(p.texturas(), verniz, nome === 'esporte'), max); F[nome].pinceis = p;
+    const tx = p.texturas(); if (nome === 'esporte' && modelo) { const g = modelo.longe.i.length ? modelo.longe.geometria() : m.geometria(), mt = () => Object.assign(tinta(), {}), simples = () => materialCarro(tx, true, false, mt()); F[nome] = new FrotaNiveis(g, simples(), max, [new Frota(modelo.perto.geometria(), materialCarro(tx, true, true, mt()), max), new Frota(modelo.vidros.geometria(), materialCarro(null, true, false, vidro()), max)], new Frota(irma(g), simples(), max)); F[nome].umPorCarro = 1; F[nome].perto[1].mesh.renderOrder = 2; }
+    else F[nome] = new Frota(m.geometria(), materialCarro(tx, verniz, nome === 'esporte'), max); F[nome].pinceis = p;
   };
   fazer('esporte', 2048, pinturaEsporte, pecasEsporte, 17, true, false); // o seu e os outros da corrida
   fazer('policia', 2048, pinturaPolicia, pecasPolicia, 14, true, false);
@@ -665,6 +679,7 @@ export function criarFrotas() {
   fazer('suv', 1024, (p, md, s) => pinturaComum(p, md, s, true), (m, md, s) => pecasComum(m, md, s, true), 12, false, true);
   for (const [n, f, q] of [['onibus', onibus, 6], ['caminhao', caminhao, 6], ['tanque', tanque, 2]]) { const o = f(); F[n] = new Frota(o.malha.geometria(), materialCarro(o.pincel.texturas(), false), q); F[n].pinceis = o.pincel; }
   F.rodas = new Frota(geometriaRoda(), materialCarro(null, false), 72);
+  if (modelo) { const g = geometriaRoda(true), mt = () => materialCarro(null, false); F.rodasE = new FrotaNiveis(g, mt(), 68, [new Frota(modelo.roda.geometria(), mt(), 68)], new Frota(irma(g), mt(), 68)); F.rodasE.umPorCarro = 4; if (modelo.pinca.i.length) F.pincas = new Frota(modelo.pinca.geometria(), mt(), 68); F.pincas?.mesh.layers.set(3); }
   for (const [n, f, q] of [['tambor', tambor, 18], ['cone', cone, 54], ['cavalete', cavalete, 10], ['estilhaco', estilhaco, 60]]) F[n] = new Frota(f().malha.geometria(), materialCarro(null, false), q);
   return F;
 }

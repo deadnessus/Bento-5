@@ -28,8 +28,8 @@ export class Render {
     r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.info.autoReset = false;
     this.cena = cena; this.q = QUALIDADES.media; this.nomeQ = 'media'; this.escala = 1; this.quadro = 0;
     this.efeitos = { pbr: true, normais: true, sombras: true, reflexo: true, brilho: true, volume: true, cor: true, desfoque: true, gotas: true }; this.filtro = 'cinema';
-    this.camReflexo = new THREE.PerspectiveCamera(); this.camReflexo.layers.set(0);
-    this.camEspelho = new THREE.PerspectiveCamera(24, 3.6, 0.3, 700); this.camEspelho.layers.enable(1); this.camEspelho.layers.enable(2);
+    this.camReflexo = new THREE.PerspectiveCamera(); this.camReflexo.layers.set(0); this.camReflexo.layers.enable(4);
+    this.camEspelho = new THREE.PerspectiveCamera(24, 3.6, 0.3, 700); this.camEspelho.layers.enable(1); this.camEspelho.layers.enable(2); this.camEspelho.layers.enable(4);
     const HF = THREE.HalfFloatType, rt = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
     this.rtReflexo = rt({ depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.rtEspelho = rt({ depthBuffer: true, samples: 2 }); this.rtEspelho.setSize(460, 128);
