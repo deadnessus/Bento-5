@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Reta Final</title>
-<meta name="description" content="Jogo 3D de fuga da polícia numa avenida reta à beira-mar. Se a viatura encostar, acabou: desvie, salte as pontes e veja por quanto tempo você consegue fugir.">
+<meta name="description" content="Jogo 3D de carro com dois modos: fuja da polícia numa avenida à beira-mar ou corra por várias ruas contra até 15 pilotos, com caixas secretas e jogo online por código.">
 <meta name="claude:search" content="Jogo 3D de carro de fuga da polícia. A pessoa acelera numa avenida reta à beira-mar, à noite, desvia do trânsito e dos bloqueios e vê por quanto tempo aguenta antes de ser pega. Rua molhada com reflexo, letreiros de neon, postes e sirenes na névoa. Parecido com jogos de perseguição e corrida sem fim.">
 <meta name="theme-color" content="#0a0f1d">
 <link rel="stylesheet" href="./style.css">
@@ -14,13 +14,17 @@
 <canvas id="tela" aria-label="Jogo de fuga em 3D"></canvas>
 
 <div id="hud" aria-hidden="true">
-  <div id="relogio"><small>Seu tempo</small><b id="tempo"><i>0</i>:<i>0</i><i>0</i>,<i>0</i></b><span id="pena-hud"></span><span id="km-hud"></span><span id="melhor-hud"></span></div>
+  <div id="relogio"><small id="rotulo-tempo">Seu tempo</small><b id="tempo"><i>0</i>:<i>0</i><i>0</i>,<i>0</i></b><span id="pena-hud"></span><span id="km-hud"></span><span id="melhor-hud"></span><span id="setores"></span></div>
   <div id="espelho"></div>
   <div id="cerco"><span id="policia-hud">Polícia</span><canvas id="mapa"></canvas></div>
+  <div id="lugar"></div>
+  <div id="luzes"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="alerta" role="status"></div>
   <canvas id="telemetria"></canvas>
 </div>
 <div id="nivel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<button id="btn-camera" type="button" aria-label="Trocar a câmera"><svg viewBox="0 0 24 24"><path d="M3 7h9a2 2 0 0 1 2 2v1.6L20 7v10l-6-3.6V15a2 2 0 0 1-2 2H3z"/></svg></button>
+<button id="btn-item" type="button" aria-label="Usar o item"><span id="item-icone"></span><b id="item-nome"></b><kbd>F</kbd></button>
 <button id="btn-pausar" type="button" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg></button>
 
 <div id="toques">
@@ -37,16 +41,17 @@
   <h1><span>Reta <br>Final</span><svg viewBox="0 0 40 90" aria-hidden="true"><path d="M20 2 38 26H26v62H14V26H2z"/></svg></h1>
   <p>Se a polícia encostar, acabou. Desvie das viaturas, dos carros e das explosões. Quanto mais longe você for, mais rápida ela fica.</p>
   <button id="btn-fugir" class="amarelo" type="button" disabled>Carregando…</button>
+  <button id="btn-corrida" class="xadrez" type="button" disabled>Corrida</button>
   <div class="linha"><div id="cores" role="group" aria-label="Cor do carro"></div></div>
   <div class="linha tres"><button id="btn-carro" type="button">Carro</button><button id="btn-graficos" type="button">Gráficos</button><button id="btn-som" type="button" aria-pressed="true">Som ligado</button></div>
   <p id="recorde" hidden></p>
-  <p class="teclas">Teclado: setas ou WASD para dirigir, espaço para o nitro, P para pausar. No câmbio manual, Q e E trocam a marcha.</p>
+  <p class="teclas">Teclado: setas ou WASD para dirigir, espaço para o nitro, P para pausar. C troca a câmera e F usa o item da corrida. No câmbio manual, Q e E trocam a marcha.</p>
 </section>
 
 <section id="tela-pausa" class="cartaz" hidden>
   <h2>Pausado</h2>
   <button id="btn-continuar" class="amarelo" type="button">Continuar</button>
-  <div class="linha"><button id="btn-graficos-pausa" type="button">Gráficos</button><button id="btn-sair" type="button">Sair da corrida</button></div>
+  <div class="linha"><button id="btn-graficos-pausa" type="button">Gráficos</button><button id="btn-sair" type="button">Sair do jogo</button></div>
 </section>
 
 <section id="tela-fim" class="cartaz" hidden>
@@ -63,6 +68,53 @@
     <div><dt>Motor no fim</dt><dd id="fim-motor"></dd></div>
   </dl>
   <div class="botoes-fim"><button id="btn-de-novo" class="amarelo" type="button">Fugir de novo</button><button id="btn-replay" type="button">Ver replay</button><button id="btn-menu" type="button">Voltar ao início</button></div>
+</section>
+
+<section id="tela-corrida" class="cartaz" hidden>
+  <h2>Corrida</h2>
+  <p>Várias ruas até a chegada, sem polícia. Pegue as caixas secretas e atire nos outros pilotos. Eles também atiram em você!</p>
+  <div class="escolha"><b>Pilotos</b><div class="opcoes" role="group" aria-label="Quantos pilotos"><button data-pilotos="4" type="button">4</button><button data-pilotos="8" type="button">8</button><button data-pilotos="12" type="button">12</button><button data-pilotos="16" type="button">16</button></div></div>
+  <p class="miudo">Mais pilotos, ruas mais largas.</p>
+  <button id="btn-correr" class="amarelo" type="button">Correr contra os bots</button>
+  <div class="linha"><button id="btn-online" type="button">Jogar online</button><button id="btn-entrar" type="button">Entrar em sala</button></div>
+  <button id="btn-corrida-volta" type="button">Voltar</button>
+</section>
+
+<section id="tela-entrar" class="cartaz" hidden>
+  <h2>Entrar em sala</h2>
+  <form id="form-entrar" autocomplete="off">
+    <label for="codigo">Escreva o código de 5 números que apareceu para o dono da sala.</label>
+    <input id="codigo" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="00000" aria-describedby="entrar-aviso">
+    <p id="entrar-aviso" role="status"></p>
+    <button id="btn-entrar-ja" class="amarelo" type="submit">Entrar</button>
+  </form>
+  <button id="btn-entrar-volta" type="button">Voltar</button>
+</section>
+
+<section id="tela-conta" class="cartaz" hidden>
+  <h2>Sua conta</h2>
+  <p>Para jogar online, entre com o seu apelido do site.</p>
+  <div id="conta-lugar"></div>
+  <button id="btn-conta-volta" type="button">Voltar</button>
+</section>
+
+<section id="tela-sala" class="cartaz" hidden>
+  <p class="rotulo">Código da sala</p>
+  <p id="sala-codigo">00000</p>
+  <p id="sala-texto"></p>
+  <ol id="sala-lista"></ol>
+  <div id="sala-bots"><span>Completar com bots<small id="sala-bots-texto"></small></span><button id="btn-sala-bots" type="button" role="switch" aria-label="Completar com bots"></button></div>
+  <button id="btn-comecar" class="amarelo" type="button">Começar</button>
+  <button id="btn-sala-sair" type="button">Sair da sala</button>
+</section>
+
+<section id="tela-chegada" class="cartaz" hidden>
+  <h2 id="chegada-titulo">Chegada!</h2>
+  <p id="chegada-tempo">0:00,0</p>
+  <p id="chegada-recorde"></p>
+  <p id="chegada-setores"></p>
+  <ol id="chegada-lista"></ol>
+  <div class="botoes-fim"><button id="btn-correr-de-novo" class="amarelo" type="button">Correr de novo</button><button id="btn-chegada-menu" type="button">Voltar ao início</button></div>
 </section>
 
 <section id="tela-carro" class="cartaz" hidden>

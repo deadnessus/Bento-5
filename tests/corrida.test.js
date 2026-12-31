@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criarPista, usarPista, curvatura, ilha, naPonte, noBox, rumo, montarCurva, curvar, TABELA, faixa, nFaixas, emBase, meia, altura, beiraDaIlha } from '../src/pista.js';
+import { criarPista, usarPista, curvatura, ilha, naPonte, noBox, rumo, montarCurva, curvar, TABELA, faixa, nFaixas, emBase, meia, altura, beiraDaIlha, vistaDeCima } from '../src/pista.js';
 import { criarCorrida, passoCorrida, pilotar, sortearItem, usarItem, atingir, receberAcontecimento, receberCarro } from '../src/corrida.js';
 import { criarJogo, passo } from '../src/jogo.js';
 import { CORRIDA, PISTA } from '../src/config.js';
@@ -9,15 +9,21 @@ const andar = (j, seg, ent) => { for (let i = 0; i < seg * 60; i++) passoCorrida
 const largar = (j) => { while (j.largada > 0) passoCorrida(j, 1 / 60, {}); return j; };
 const limpar = (j) => { for (const k of ['buracos', 'tambores', 'tanques', 'transito', 'caixas', 'galoes', 'cones']) j[k].length = 0; return j; };
 
-test('a pista: várias ruas, sem curva nem quarteirão em cima de ponte ou do box', () => {
-  for (let s = 1; s < 25; s++) {
-    const p = criarPista(s, 8); usarPista(p); assert.ok(p.ruas.length >= 6 && p.ilhas.length >= 3 && p.curvas.length >= 8);
-    let min = 0, max = 0, pontes = 0, antes = false;
-    for (let z = 0; z < p.chegada + 300; z += 5) { const r = rumo(z); min = Math.min(min, r); max = Math.max(max, r); const n = naPonte(z, 0); if (n && !antes) pontes++; antes = n; if (naPonte(z, 15) || noBox(z, 20)) assert.ok(Math.abs(curvatura(z)) < 1e-9 && ilha(z) === 0, `semente ${s}, ${z}`); }
-    assert.ok(min > -1.15 && max < 1.15, `semente ${s}: ${min} ${max}`); assert.ok(pontes >= 9);
-    assert.ok(Math.abs(curvatura(p.chegada)) < 1e-9 && ilha(p.chegada) === 0 && altura(p.chegada) === 0);
+test('a pista: um circuito de várias ruas que volta à largada, sem curva nem quarteirão em cima de ponte ou do box', () => {
+  for (let s = 1; s < 60; s++) {
+    const p = criarPista(s, 8); usarPista(p); assert.ok(p.ruas1.length === 4 && p.ilhas1.length >= 1 && p.curvas1.length >= 4); assert.equal(p.chegada, p.largada + p.volta * p.voltas);
+    let pontes = 0, antes = false; for (let z = p.largada; z < p.largada + p.volta; z += 5) { const n = naPonte(z, 0); if (n && !antes) pontes++; antes = n; if (naPonte(z, 15) || noBox(z, 20)) assert.ok(Math.abs(curvatura(z)) < 2e-5 && ilha(z) === 0, `semente ${s}, ${z}`); }
+    assert.equal(pontes, 4); assert.ok(Math.abs(curvatura(p.chegada)) < 2e-5 && ilha(p.chegada) === 0 && altura(p.chegada) === 0);
+    const L = vistaDeCima(p), i = L[0], f = L[L.length - 1]; assert.ok(Math.hypot(i[0] - f[0], i[1] - f[1]) < 1, `semente ${s}: o circuito não fecha`); assert.ok(Math.abs(Math.abs(rumo(p.largada + p.volta) - rumo(p.largada)) - 2 * Math.PI) < 0.01);
+    for (const z of [p.largada + 40, 1500, 3000]) for (const v of [1, 2]) { assert.ok(Math.abs(curvatura(z) - curvatura(z + v * p.volta)) < 1e-9); assert.equal(ilha(z), ilha(z + v * p.volta)); assert.equal(altura(z), altura(z + v * p.volta)); }
   }
   usarPista(null);
+});
+
+test('três voltas: cada uma com o seu tempo, e os desafios nos mesmos lugares', () => {
+  const j = criarCorrida(3, { pilotos: 2 }), p = j.pista; assert.equal(p.voltas, 3); const um = j.caixas.filter((c) => c.s < p.largada + p.volta), dois = j.caixas.filter((c) => c.s >= p.largada + p.volta && c.s < p.largada + 2 * p.volta); assert.ok(um.length > 5); assert.deepEqual(um.map((c) => [c.s + p.volta, c.x]), dois.map((c) => [c.s, c.x]));
+  const V = []; while (!j.chegou && j.t < 330) { passoCorrida(j, 1 / 60, pilotar(j, j, 1 / 60)); for (const e of j.eventos.splice(0)) if (e.tipo === 'volta') V.push(e); }
+  assert.deepEqual(V.map((e) => e.n), [1, 2, 3]); assert.ok(Math.abs(V.reduce((a, e) => a + e.tempo, 0) - j.chegou) < 0.1); assert.equal(j.melhorVolta, Math.min(...V.map((e) => e.tempo)));
 });
 
 test('quanto mais pilotos, mais larga é a rua', () => {
@@ -39,7 +45,7 @@ test('a corrida vai da largada à chegada, com até 16 pilotos, e ninguém é el
   for (const [n, s] of [[2, 7], [8, 1], [16, 2]]) {
     const j = criarCorrida(s, { pilotos: n }); assert.equal(j.corredores.length, n); assert.equal(j.policias.length, 0);
     let t = 0; while (!j.encerrou && t < 330) { andar(j, 1); t++; for (const c of j.corredores) { assert.ok(isFinite(c.s + c.x + c.v)); assert.ok(Math.abs(c.x) < meia(c.s) + 1.2, `x ${c.x}`); } }
-    assert.ok(j.encerrou); assert.ok(j.corredores.filter((c) => c.chegou).length >= n - 2); const L = j.ordem.filter((c) => c.chegou); for (let i = 1; i < L.length; i++) assert.ok(L[i].chegou >= L[i - 1].chegou); assert.ok(L[0].chegou > 140 && L[0].chegou < 240);
+    assert.ok(j.encerrou); assert.ok(j.corredores.filter((c) => c.chegou).length >= n - 2); const L = j.ordem.filter((c) => c.chegou); for (let i = 1; i < L.length; i++) assert.ok(L[i].chegou >= L[i - 1].chegou); assert.ok(L[0].chegou > 150 && L[0].chegou < 260);
   }
 });
 
@@ -67,7 +73,7 @@ test('os bots também atiram em você', () => { let eu = 0; for (const s of [1, 
 
 test('bater num carro a mais de 165 tira 10% do motor; no zero, o guincho devolve o carro', () => {
   const j = limpar(largar(criarCorrida(1, { pilotos: 2 }))); andar(j, 1, { acel: true }); j.v = 55; j.transito.push({ id: 999, tipo: 'seda', faixa: 0, ini: 0, s: j.s + 10, x: j.x, v: 18, solta: true, vx: 0, giro: 0, giroV: 0, ar: 0, vy: 0, batido: 0, c: 2.2, l: 0.92, h: 1.4 }); andar(j, 1, { acel: true }); assert.ok(Math.abs(j.forca - 0.9) < 1e-6);
-  j.forca = 0; j.transito.length = 0; andar(j, CORRIDA.guincho + 0.5, { acel: true }); assert.ok(Math.abs(j.forca - CORRIDA.volta) < 1e-6); const s = j.s; andar(j, 3, { acel: true }); assert.ok(j.s > s + 30);
+  j.forca = 0; j.transito.length = 0; andar(j, CORRIDA.guincho + 0.5, { acel: true }); assert.ok(Math.abs(j.forca - CORRIDA.devolve) < 1e-6); const s = j.s; andar(j, 3, { acel: true }); assert.ok(j.s > s + 30);
 });
 
 test('dois aparelhos com a mesma semente veem as mesmas ruas, o mesmo trânsito e os mesmos golpes', () => {

@@ -110,16 +110,17 @@ export const CLIMA = { solAte: 34, noiteEm: 78, chuvaEm: 62, chuvaDura: 60, seca
 export const ACOSTAMENTO = { bloco: 72, desenho: 'zggbzzgbbzgz' };
 
 // ---------- modo Corrida ----------
-// Várias ruas até a chegada. A rua faz curvas e, em alguns lugares, um quarteirão no meio separa duas ruas lado a lado.
+// Um circuito de várias ruas em volta da cidade, que chega de novo na largada. A rua faz curvas e, em alguns lugares, um quarteirão no meio separa duas ruas lado a lado.
 export const CORRIDA = {
-  largada: 260, chegada: 9760, minimo: 2, maximo: 16,
+  largada: 260, volta: 24, voltas: 3, box: 2, minimo: 2, maximo: 16, // volta: quantos trechos tem o circuito (24 x 144 m = 3,4 km); box: o trecho dele, logo depois da largada
   contagem: 3.8,          // 3, 2, 1, já
   toco: 7,                // batida entre pilotos: diferença de velocidade (m/s) que já conta como batida forte
-  guincho: 3.2, volta: 0.6, // motor em 0%: o guincho demora isso e devolve o carro com 60% do motor
+  guincho: 3.2, devolve: 0.6, // motor em 0%: o guincho demora isso e devolve o carro com 60% do motor
   tomba: 2.4, rodopia: 1.5, // pego pela bola de fogo: capota; atingido por foguete, tiro ou óleo: roda
   fantasma: 2.2,          // depois de voltar, ninguém encosta em você por este tempo
   espera: 75,             // depois que o primeiro chega, os outros têm este tempo
-  tanque: 14000,          // na corrida, o tanque dá para chegar, com folga
+  tanque: 15500,          // na corrida, o tanque dá para chegar, com folga
+  setores: 3,             // cada volta é dividida em três pedaços, cada um com o seu tempo
 };
 export const CURVA = { rampa: 44, passo: 8 };                    // a curva entra e sai aos poucos
 export const ILHA = { rampa: 105, meia: 8.5, comp: [400, 500] }; // o quarteirão do meio: 17 m de largura

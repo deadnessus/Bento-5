@@ -28,10 +28,10 @@ export const blocoDe = (s) => ((Math.floor(s / B) % D.length) + D.length) % D.le
 export const acostamento = (s) => (naPonte(s, 8) || noBox(s, 12) ? 'zebra' : NOMES[D[blocoDe(s)]]);
 
 /** O meio do box mais perto de s. O box fica sempre num trecho plano, longe da ponte. */
-const BC = BOX.cada * C, B1 = BOX.primeira * C + C / 2;
-export const centroDoBox = (s) => B1 + Math.round((s - B1) / BC) * BC;
+const boxes = () => P.box || BOX; // na corrida há um box por volta, logo depois da largada
+export const centroDoBox = (s) => { const b = boxes(), cada = b.cada * C, um = b.primeira * C + C / 2; return um + Math.round((s - um) / cada) * cada; };
 export const noBox = (s, folga = 0) => Math.abs(s - centroDoBox(s)) < BOX.meio + folga;
-export const trechoTemBox = (n) => (((n - BOX.primeira) % BOX.cada) + BOX.cada) % BOX.cada === 0;
+export const trechoTemBox = (n) => { const b = boxes(); return (((n - b.primeira) % b.cada) + b.cada) % b.cada === 0; };
 /** A barreira da beira: pilhas de pneus onde o acostamento é de brita, guard-rail no resto. */
 export const barreira = (s) => (acostamento(s) === 'brita' && !noBox(s, 12) ? 'pneus' : 'rail');
 /** De quantos em quantos trechos a rua se repete igual: a fuga começa sempre no mesmo ponto do desenho. */
@@ -40,14 +40,16 @@ export const REPETE = 84;
 // ---------- qual pista está em uso: a avenida reta da fuga ou as ruas da corrida ----------
 // s: metros andados pela rua; x: metros para o lado (o zero é o meio da rua). Na corrida a rua fica mais larga (E), faz curvas
 // e, em alguns lugares, um quarteirão no meio (a "ilha") separa duas ruas lado a lado.
-const FUGA = { corrida: false, E: 0, HW: 7, porLado: 2, w: 3.5, ilhas: [], curvas: [], ruas: null, rumo: null };
+const FUGA = { corrida: false, volta: 0, E: 0, HW: 7, porLado: 2, w: 3.5, ilhas: [], curvas: [], ruas: null, rumo: null };
 let P = FUGA;
 export const usarPista = (p) => { P = p || FUGA; };
 export const pista = () => P;
+/** O mesmo lugar da pista na primeira volta: na corrida tudo se repete a cada volta. */
+const naVolta = (s) => { const L = P.volta; return L ? s - Math.floor((s - P.largada) / L) * L : s; };
 const liso = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /** Metade da largura do quarteirão que separa as duas ruas (0 onde a rua é uma só). */
-export function ilha(s) { for (const i of P.ilhas) if (s > i.ini && s < i.fim) return i.meia * liso(Math.min(s - i.ini, i.fim - s) / ILHA.rampa); return 0; }
+export function ilha(s) { if (!P.volta) return 0; s = naVolta(s); for (const i of P.ilhas1) if (s > i.ini && s < i.fim) return i.meia * liso(Math.min(s - i.ini, i.fim - s) / ILHA.rampa); return 0; }
 /** Quanto a rua daqui é mais larga, de cada lado, que a da fuga. */
 export const largo = (s) => P.E + ilha(s);
 /** Até onde o centro do carro pode ir antes de encostar na barreira de fora, e na do quarteirão do meio. */
@@ -61,7 +63,7 @@ export function faixa(i, s) { const n = P.porLado, d = i >= n; return (d ? 1 : -
 /** Para onde a faixa aponta quando a rua se abre: metros para o lado a cada metro que anda. */
 export const rumoDaFaixa = (x, s) => (P.ilhas.length ? (x < 0 ? -1 : 1) * (ilha(s + 1) - ilha(s - 1)) * 0.5 : 0);
 /** A curva daqui: 1/raio, positiva para a direita. */
-export function curvatura(s) { for (const c of P.curvas) if (s > c.a && s < c.b) return c.k * liso(Math.min(s - c.a, c.b - s) / CURVA.rampa); return 0; }
+export function curvatura(s) { if (!P.volta) return 0; s = naVolta(s); for (const c of P.curvas1) if (s > c.a && s < c.b) return c.k * liso(Math.min(s - c.a, c.b - s) / CURVA.rampa); return 0; }
 /** Onde fica a lâmpada do poste: na rua larga o braço dele é mais comprido. */
 export const posteX = (s) => 7.3 + 0.62 * P.E + ilha(s);
 /** Para onde a rua aponta (radianos para a direita), somando todas as curvas desde o começo. */
@@ -73,28 +75,37 @@ export const ruaEm = (s) => (P.ruas ? P.ruas.find((r) => s < r.fim) || P.ruas[P.
 const NOMES_DE_RUA = ['Avenida Beira-Mar', 'Rua do Farol', 'Avenida Central', 'Rua dos Letreiros', 'Rua da Estação', 'Avenida do Sol', 'Rua do Mercado', 'Avenida das Palmeiras', 'Rua do Porto', 'Avenida da Lua', 'Rua dos Ipês'];
 const PARES = [['Rua das Caixas', 'Rua do Atalho'], ['Rua do Canal', 'Rua do Museu'], ['Rua da Feira', 'Rua do Cinema'], ['Rua do Coreto', 'Rua da Praça'], ['Rua do Circo', 'Rua da Banda']];
 
-/** Monta as ruas da corrida. A mesma semente e o mesmo número de pilotos dão sempre a mesma pista, em qualquer aparelho. */
+/**
+ * Monta o circuito da corrida: uma volta em torno da cidade, com o mar do lado de fora, que termina de novo na largada.
+ * A volta tem duas metades com as mesmas curvas; cada uma gira meia-volta, e por isso o fim encaixa certinho no começo.
+ * A mesma semente e o mesmo número de pilotos dão sempre a mesma pista, em qualquer aparelho.
+ */
 export function criarPista(semente, pilotos = 8) {
   const r = sorteador(semente * 31 + 7), n = Math.min(16, Math.max(4, pilotos)), HW = 7 + ((n - 4) * 7) / 12, porLado = Math.max(2, Math.round(HW / 3.7)); // de 4 a 8 faixas: cada piloto a mais alarga a rua
-  const p = { corrida: true, semente, pilotos, E: HW - 7, HW, porLado, w: HW / porLado, ilhas: [], curvas: [], ruas: [], largada: CORRIDA.largada, chegada: CORRIDA.chegada };
-  let rumoA = 0; const curva = (a, ang, raio) => { const k = Math.sign(ang) / raio, b = a + Math.abs(ang) * raio + CURVA.rampa; p.curvas.push({ a, b, k }); rumoA += ang; return b; };
-  const vira = (min, max) => { const l = rumoA > 0.25 ? -1 : rumoA < -0.25 ? 1 : r() < 0.5 ? -1 : 1; return l * Math.min(min + (max - min) * r(), 0.9 - l * rumoA); };
-  const raios = [150, 185, 230, 300]; let par = Math.floor(r() * PARES.length), nome = Math.floor(r() * 3), antes = 0; const tipos = ['ilha', 'curva', 'ilha', 's', 'ilha', 'curva', 'ilha', 's', 'ilha', 's'];
-  // entre uma ponte e outra há uma rua nova: ela faz curva, faz "S" ou se divide em duas
-  for (let k = 0; PRIMEIRA + (k + 1) * CADA < CORRIDA.chegada + CADA; k++) {
-    let a = PRIMEIRA + k * CADA + MEIA + 26, b = PRIMEIRA + (k + 1) * CADA - MEIA - 26; const caixa = centroDoBox((a + b) / 2), F = BOX.meio + 34;
-    if (caixa > a - F && caixa < b + F) { if (caixa - a > b - caixa) b = Math.min(b, caixa - F); else a = Math.max(a, caixa + F); }
-    if (b > CORRIDA.chegada) b = CORRIDA.chegada - 90; const tipo = tipos[k % tipos.length], livre = b - a; if (livre < 200) continue;
-    p.ruas.push({ nome: k ? NOMES_DE_RUA[(nome + k) % NOMES_DE_RUA.length] : NOMES_DE_RUA[0], ini: antes, fim: PRIMEIRA + (k + 1) * CADA - MEIA - 20 }); antes = p.ruas[p.ruas.length - 1].fim;
-    if (tipo === 'ilha' && livre > 380) {
-      const comp = Math.min(livre - 10, ILHA.comp[0] + (ILHA.comp[1] - ILHA.comp[0]) * r()), ini = a + (livre - comp) * r(); p.ilhas.push({ ini, fim: ini + comp, meia: ILHA.meia, ruas: PARES[par++ % PARES.length], bom: r() < 0.5 ? -1 : 1 });
-      const ang = vira(0.22, 0.42), raio = 420, m = ini + comp / 2, L = Math.abs(ang) * raio + CURVA.rampa; curva(m - L / 2, ang, raio);
-    } else if (tipo === 's' || tipo === 'ilha') { const a1 = vira(0.5, 0.75), r1 = raios[Math.floor(r() * 3)], L1 = Math.abs(a1) * r1 + CURVA.rampa, a2 = -Math.sign(a1) * Math.min(0.45 + 0.35 * r(), 0.8 + Math.abs(rumoA + a1)), r2 = raios[Math.floor(r() * 3)], L2 = Math.abs(a2) * r2 + CURVA.rampa, sobra = Math.max(0, livre - L1 - L2 - 30); const fim = curva(a + sobra * 0.4 * r(), a1, r1); if (fim + 30 + L2 < b) curva(fim + 30, a2, r2); } else {
-      const ang = vira(0.7, 1.05), raio = raios[1 + Math.floor(r() * 3)], L = Math.abs(ang) * raio + CURVA.rampa; curva(a + Math.max(0, livre - L) * r(), ang, L > livre ? (livre - CURVA.rampa) / Math.abs(ang) : raio);
-    }
-  }
-  p.ruas.push({ nome: 'Avenida da Chegada', ini: antes, fim: 1e9 }); if (p.ruas.length > 2) { const q = p.ruas[p.ruas.length - 2]; if (q.fim > CORRIDA.chegada - 200) { p.ruas.splice(p.ruas.length - 2, 1); p.ruas[p.ruas.length - 1].ini = q.ini; } }
-  const total = Math.ceil((CORRIDA.chegada + 2400) / CURVA.passo), R = p.rumo = new Float32Array(total + 2), antesP = P; P = p; for (let i = 0; i <= total; i++) R[i + 1] = R[i] + curvatura((i + 0.5) * CURVA.passo) * CURVA.passo; P = antesP; return p;
+  const V = CORRIDA.volta * C, M = V / 2, l0 = CORRIDA.largada, F = MEIA + 26, G = CURVA.rampa; // M: o tamanho de meia volta
+  const p = { corrida: true, semente, pilotos, volta: V, voltas: CORRIDA.voltas, E: HW - 7, HW, porLado, w: HW / porLado, ilhas1: [], curvas1: [], ilhas: [], curvas: [], ruas: [], largada: l0, chegada: l0 + V * CORRIDA.voltas, box: { cada: CORRIDA.volta, primeira: CORRIDA.box } };
+  const entre = (a, b) => a + (b - a) * r(), comp = (ang, raio) => Math.abs(ang) * raio + G, meiaVolta = []; const curva = (a, ang, raio) => { const b = a + comp(ang, raio); meiaVolta.push({ a, b, k: Math.sign(ang) / raio }); return b; };
+  // 1ª rua depois da largada: a curva grande. Pode ser uma só, duas seguidas ou um "S" que abre para o mar e volta para dentro
+  const a1 = PRIMEIRA + F, livre = CADA - 2 * F, tipo = ['uma', 'duas', 's'][Math.floor(r() * 3)], menor = tipo === 's' ? entre(0.70, 0.84) : entre(0.45, 0.84), falta = Math.PI - menor; let fundo = 0;
+  if (tipo === 'uma') { const raio = fundo = Math.min(entre(180, 215), (livre - G - 8) / falta); curva(a1 + (livre - comp(falta, raio)) * r(), falta, raio); }
+  else if (tipo === 'duas') { const q = falta * entre(0.42, 0.58), ra = entre(150, 215), rb = Math.min(entre(150, 240), (livre - comp(q, ra) - 40 - G) / (falta - q)); const sobra = livre - comp(q, ra) - comp(falta - q, rb) - 24; const b = curva(a1 + sobra * 0.3 * r(), q, ra); curva(b + 24 + sobra * 0.6 * r(), falta - q, rb); }
+  else { const abre = entre(0.36, 0.50), ra = entre(150, 175), rb = Math.min(entre(148, 170), (livre - comp(abre, ra) - 30 - G) / (falta + abre)); const b = curva(a1, -abre, ra); curva(b + 26, falta + abre, rb); }
+  // a outra rua da metade: uma curva mais aberta e, depois, a reta (a da largada e, do outro lado do circuito, a do quarteirão dividido)
+  { const ini = PRIMEIRA - CADA + F, fim = l0 - 85, raio = Math.min(entre(200, 330), (fim - ini - G) / menor); curva(ini + (fim - ini - comp(menor, raio)) * r() * 0.6, menor, raio); }
+  for (const c of meiaVolta) for (const d of [0, M, V]) { const q = { a: c.a + d, b: c.b + d, k: c.k }; p.curvas1.push(q); } // d = V: a curva que fica antes da largada, vista do fim da volta
+  p.curvas1 = p.curvas1.filter((c) => c.b > l0 && c.a < l0 + V).sort((a, b) => a.a - b.a);
+  // onde um quarteirão no meio separa duas ruas: sempre na reta de trás e, quando a curva grande é uma só, também em volta dela
+  const par = Math.floor(r() * PARES.length), dividir = (a, b, k) => { const c = Math.min(b - a, entre(ILHA.comp[0], ILHA.comp[1])), ini = a + (b - a - c) * r(); p.ilhas1.push({ ini, fim: ini + c, meia: ILHA.meia, ruas: PARES[(par + k) % PARES.length], bom: r() < 0.5 ? -1 : 1 }); };
+  dividir(PRIMEIRA + CADA + F - 14, PRIMEIRA + 2 * CADA - F + 14, 0); if (fundo > 178) dividir(PRIMEIRA + 2 * CADA + F - 14, PRIMEIRA + 3 * CADA - F + 14, 1);
+  // as ruas: uma nova depois de cada ponte
+  const nome = Math.floor(r() * (NOMES_DE_RUA.length - 1)), pe = PRIMEIRA - MEIA - 20, ruas1 = [0, 1, 2, 3].map((k) => ({ nome: k ? NOMES_DE_RUA[1 + ((nome + k * 3) % (NOMES_DE_RUA.length - 1))] : NOMES_DE_RUA[0], ini: pe + (k - 1) * CADA, fim: pe + k * CADA }));
+  for (let v = -1; v <= p.voltas + 1; v++) { const d = v * V; for (const c of p.curvas1) if (c.a < l0 + V - 1 && c.a >= l0) p.curvas.push({ a: c.a + d, b: c.b + d, k: c.k }); for (const i of p.ilhas1) p.ilhas.push({ ...i, qual: p.ilhas1.indexOf(i), ini: i.ini + d, fim: i.fim + d }); ruas1.forEach((q, k) => p.ruas.push({ nome: q.nome, qual: k, ini: q.ini + d, fim: q.fim + d })); }
+  p.ruas1 = ruas1; const total = Math.ceil((p.chegada + 2400) / CURVA.passo), R = p.rumo = new Float32Array(total + 2), antesP = P; P = p; for (let i = 0; i <= total; i++) R[i + 1] = R[i] + curvatura((i + 0.5) * CURVA.passo) * CURVA.passo; P = antesP; return p;
+}
+
+/** O circuito visto de cima, para o mapa: pontos [x, y, s] de 32 em 32 metros, numa volta que começa na largada. */
+export function vistaDeCima(p) {
+  const L = [], h = 8; let x = 0, y = 0; for (let s = p.largada, i = 0; s <= p.largada + p.volta + 0.01; s += h, i++) { if (i % 4 === 0) L.push([x, y, s]); const a = rumo(s + h / 2); x += Math.sin(a) * h; y += Math.cos(a) * h; } return L;
 }
 
 /**

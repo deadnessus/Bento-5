@@ -411,7 +411,7 @@ class Placas {
     const verde = (t, extra) => { g.fillStyle = '#06482c'; g.fillRect(-512, -H / 2, 1024, H); g.strokeStyle = '#dfe9e2'; g.lineWidth = 6; g.beginPath(); g.roundRect(-502, -H / 2 + 8, 1004, H - 16, 20); g.stroke(); g.fillStyle = '#eef6f0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 84px Overpass, sans-serif'; g.fillText(t, extra ? -60 : 0, 6, extra ? 830 : 960); if (extra) extra(); };
     const caixa = () => { g.fillStyle = '#ffc21a'; g.beginPath(); g.roundRect(392, -46, 92, 92, 16); g.fill(); g.fillStyle = '#231500'; g.font = '900 84px Overpass, sans-serif'; g.fillText('?', 438, 7); }, nitro = () => { g.fillStyle = '#2ad0ff'; g.beginPath(); g.roundRect(392, -46, 92, 92, 16); g.fill(); g.fillStyle = '#04202c'; g.beginPath(); g.moveTo(452, -38); g.lineTo(412, 8); g.lineTo(436, 8); g.lineTo(424, 40); g.lineTo(466, -8); g.lineTo(441, -8); g.closePath(); g.fill(); };
     const faixa = (t, f, k) => { g.fillStyle = f; g.fillRect(-512, -H / 2, 1024, H); for (const l of [-1, 1]) for (let a = 0; a < 5; a++) for (let b = 0; b < 4; b++) { g.fillStyle = (a + b) % 2 ? '#fff' : '#111'; g.fillRect(l > 0 ? 512 - (a + 1) * 36.5 : -512 + a * 36.5, -H / 2 + b * 36.5, 36.5, 36.5); } g.fillStyle = k; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 118px Overpass, sans-serif'; g.fillText(t, 0, 9, 640); };
-    casa('largada', () => faixa('LARGADA', '#0b5a34', '#fff')); casa('chegada', () => faixa('CHEGADA', '#b3121e', '#fff')); P.ruas.forEach((r, k) => casa(`rua${k}`, () => verde(r.nome))); P.ilhas.forEach((q, k) => { casa(`e${k}`, () => verde(q.ruas[0], q.bom < 0 ? caixa : nitro)); casa(`d${k}`, () => verde(q.ruas[1], q.bom > 0 ? caixa : nitro)); }); this.t.needsUpdate = true; this.P = P;
+    casa('largada', () => faixa('LARGADA', '#0b5a34', '#fff')); casa('chegada', () => faixa('CHEGADA', '#b3121e', '#fff')); P.ruas1.forEach((r, k) => casa(`rua${k}`, () => verde(r.nome))); P.ilhas1.forEach((q, k) => { casa(`e${k}`, () => verde(q.ruas[0], q.bom < 0 ? caixa : nitro)); casa(`d${k}`, () => verde(q.ruas[1], q.bom > 0 ? caixa : nitro)); }); this.t.needsUpdate = true; this.P = P;
   }
 }
 
@@ -421,9 +421,9 @@ function naCorrida(P, n, o, r, peca, pista, predios) {
   const placa = (chave, x, y, s, w, forca = 1) => { o.push(['placa', M4(x, y, Z(s) + 0.4, w, w * 0.1426, 1), { chave, iForca: [forca, 0] }]); peca(x, y, Z(s) + 0.26, w + 0.2, w * 0.1426 + 0.2, 0.14, preto, 0.3, 0.5); };
   const portico = (s, alt = 6.9) => { for (const x of [-9.1, 9.1]) peca(x, alt / 2, Z(s), 0.36, alt, 0.36, aco, 0.8, 0.45); for (const [y, e] of [[alt, 0.3], [alt - 0.95, 0.16]]) peca(0, y, Z(s), 18.6, e, e, aco, 0.8, 0.45); };
   // o nome da rua nova, no pé de cada ponte
-  P.ruas.forEach((q, k) => { const s = q.ini + 6; if (k && aqui(s)) { portico(s); const w = Math.min(P.HW * 2 - 3, 13); placa(`rua${k}`, 1000, 6.5, s, w, 1.1); } });
-  P.ilhas.forEach((q, k) => {
-    const s = q.ini - 16; if (aqui(s)) { portico(s); const w = Math.min(P.HW - 0.8, 10); placa(`e${k}`, 1000 - P.HW / 2, 6.5, s, w, 1.2); placa(`d${k}`, 1000 + P.HW / 2, 6.5, s, w, 1.2); }
+  P.ruas.forEach((q) => { const s = q.ini + 6, k = q.qual; if (aqui(s)) { portico(s); const w = Math.min(P.HW * 2 - 3, 13); placa(`rua${k}`, 1000, 6.5, s, w, 1.1); } });
+  P.ilhas.forEach((q) => {
+    const s = q.ini - 16, k = q.qual; if (aqui(s)) { portico(s); const w = Math.min(P.HW - 0.8, 10); placa(`e${k}`, 1000 - P.HW / 2, 6.5, s, w, 1.2); placa(`d${k}`, 1000 + P.HW / 2, 6.5, s, w, 1.2); }
     if (q.fim < S || q.ini > fim) return;
     // guarda-corpo dos dois lados do quarteirão: encosta na beira dele, por isso o x é quase zero
     for (let a = 0; a < 12; a++) { const s1 = S + a * 12 + 6; if (s1 < q.ini + 10 || s1 > q.fim - 10) continue; for (const l of [1, -1]) { pista(l * 0.10, 0.62, Z(s1), 0.06, 0.30, 12.02, aco, 0.85, 0.38, 0, 'rail'); for (let b = 0; b < 3; b++) { pista(l * 0.05, 0.38, Z(s1 - 4 + b * 4), 0.09, 0.76, 0.12, aco, 0.8, 0.5); if (b === 1) pista(l * 0.16, 0.72, Z(s1), 0.03, 0.09, 0.14, am, 0, 0.3, 2.2); } } }
@@ -435,12 +435,12 @@ function naCorrida(P, n, o, r, peca, pista, predios) {
     const a = Math.max(S, q.ini + ILHA.rampa * 0.86), b = Math.min(fim, q.fim - ILHA.rampa * 0.86); if (b > a) predios(a, b, q.meia - 2.5);
   });
   // largada e chegada: uma estrutura iluminada por cima da rua, com bandeira quadriculada pintada no chão
-  for (const [s, chave, luz] of [[P.largada, 'largada', cor(0x3dff9a)], [P.chegada, 'chegada', cor(0xff4a3a)]]) if (aqui(s)) {
+  { const s = P.largada + Math.floor((fim - P.largada) / P.volta) * P.volta, chave = s >= P.chegada ? 'chegada' : 'largada', luz = s >= P.chegada ? cor(0xff4a3a) : cor(0x3dff9a); if (aqui(s)) { // o mesmo pórtico: no fim da última volta ele vira a chegada
     for (const x of [-9.2, 9.2]) { peca(x, 3.9, Z(s), 0.9, 7.8, 0.9, cor(0x20242c), 0.5, 0.4); for (const q of [-0.47, 0.47]) peca(x + (x > 0 ? -0.2 : 0.2), 3.9, Z(s) + q, 0.12, 7.4, 0.05, luz, 0, 0.4, 3.2); }
     peca(0, 7.9, Z(s), 19.2, 0.5, 0.9, cor(0x20242c), 0.5, 0.4); for (const y of [7.6, 5.55]) peca(0, y, Z(s) + 0.5, 18.2, 0.09, 0.06, luz, 0, 0.4, 3.0); peca(0, 5.5, Z(s), 18.4, 0.14, 0.5, cor(0x20242c), 0.5, 0.4);
     const w = Math.min(P.HW * 2 - 1, 13.6); o.push(['placa', M4(1000, 6.6, Z(s) + 0.34, w, 1.94, 1), { chave, iForca: [1.5, 0] }], ['placa', M4(1000, 6.6, Z(s) - 0.34, w, 1.94, 1, Math.PI), { chave, iForca: [1.5, 0] }]); peca(1000, 6.6, Z(s), w + 0.2, 1.98, 0.4, preto, 0.3, 0.5);
     for (let k = 0; k < 10; k++) for (const l of [1, -1]) { const z = Z(s) + 14 - k * 5, c = [cor(0xff5a2a), cor(0x2ad0ff), cor(0xffc21a), cor(0x53ff9a)][k % 4]; peca(l * 9.6, 2.6, z, 0.07, 5.2, 0.07, aco, 0.7, 0.4); peca(l * 9.6 + 0.5, 4.5, z, 0.9, 1.3, 0.03, c, 0, 0.6, 0.35); } // bandeirolas
-  }
+  } }
 }
 
 export const bairro = (n) => (((n % 12) + 12) % 12 < 7 ? 'orla' : 'centro');
@@ -491,7 +491,7 @@ export class Mundo {
     const n = Math.floor(s / C); if (n === this.base) return n * C; this.base = n;
     const p0 = centroDaPonte(n * C), Z = [p0, p0 + PONTE.cada * C].map((q) => n * C - q); U.uPonteZ.value.set(...Z); this.pontes.forEach((g, i) => { g.position.z = Z[i]; g.visible = Z[i] < 260 && Z[i] > -(NT - 1) * C - 100; }); // no máximo duas pontes à vista
     U.uLugar.value.set((((n * C) / ACOSTAMENTO.bloco) % ACOSTAMENTO.desenho.length + ACOSTAMENTO.desenho.length) % ACOSTAMENTO.desenho.length, ((n % 12) + 12) % 12, n * C - centroDoBox(n * C + 300));
-    { const P = qualPista(), v = P.ilhas.filter((i) => i.fim > n * C - 330 && i.ini < n * C + 1100); U.uIlhaZ.value.forEach((u, k) => { const i = v[k]; if (i) u.set(n * C - (i.ini + i.fim) / 2, (i.fim - i.ini) / 2, i.meia, 0); else u.set(1e5, 0, 0, 0); }); if (P.corrida) U.uFaixas.value.set(n * C - P.largada, n * C - P.chegada); else { U.uFaixas.value.set(1e5, 1e5); this.cena.environmentRotation.y = 0; } }
+    { const P = qualPista(), v = P.ilhas.filter((i) => i.fim > n * C - 330 && i.ini < n * C + 1100); U.uIlhaZ.value.forEach((u, k) => { const i = v[k]; if (i) u.set(n * C - (i.ini + i.fim) / 2, (i.fim - i.ini) / 2, i.meia, 0); else u.set(1e5, 0, 0, 0); }); if (P.corrida) { const s = P.largada + Math.round((n * C + 300 - P.largada) / P.volta) * P.volta; U.uFaixas.value.set(n * C - s, 1e5); } else { U.uFaixas.value.set(1e5, 1e5); this.cena.environmentRotation.y = 0; } }
     for (const k in this.L) this.L[k].zerar();
     for (let i = -1; i < NT - 1; i++) { const t = this.trecho(n + i), dz = -i * C; for (const [k, m, ex] of t) if (k === 'placa') this.L[k].por(m, dz, { iUv: this.placas.uv[ex.chave] || [0, 0, 0, 0], iForca: ex.iForca }); else if (k !== 'pneus' || i < 3) this.L[k].por(m, dz, ex); }
     for (const k in this.L) this.L[k].pronto();
@@ -504,7 +504,8 @@ export class Mundo {
 
   trecho(n) {
     if (this.cache.has(n)) return this.cache.get(n);
-    const r = sorteador(n * 7919 + 13), o = [], B = bairro(n), centro = B === 'centro', entre = (a, b) => a + (b - a) * r(), P = qualPista(), S1 = n * C;
+    const nv = qualPista().corrida ? ((n % CORRIDA.volta) + CORRIDA.volta) % CORRIDA.volta : n, r = sorteador(nv * 7919 + 13), o = [], // na corrida a cidade se repete a cada volta
+      B = bairro(n), centro = B === 'centro', entre = (a, b) => a + (b - a) * r(), P = qualPista(), S1 = n * C;
     const peca = (x, y, z, w, h, d, c, met = 0, rug = 0.75, bri = 0, ry = 0) => o.push([P.corrida && d > 5 ? 'longa' : 'peca', M4(x, y, z, w, h, d, ry), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]);
     // tudo que fica preso na rua acompanha a subida e a descida da ponte
     const S0 = n * C, comPonte = trechoTemPonte(n), perto = naPonte(S0 + C / 2, C / 2), noCanal = (z, folga = 2) => comPonte && Math.abs(-z - C / 2) < PONTE.canal + folga, H = (z) => altura(S0 - z), comBox = trechoTemBox(n), zBox = -C / 2;

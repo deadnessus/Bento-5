@@ -23,7 +23,7 @@ export function criarCorrida(semente = 1, op = {}) {
   const j = {
     corrida: true, sorte, t: 0, largada: K.contagem, fim: false, encerrou: false, motivo: null, nivel: 3, pista: p, semente, pena: 0, penas: 0, km: 0, contaId: 100,
     trilho: criarTrilho(), amassos: [], transito: [], policias: [], bloqueios: [], chicanes: [], amarela: null, galoes: [], caixas: [], tiros: [], buracos: [], tambores: [], tanques: [], cones: [],
-    tempo: op.tempo || 'ciclo', chuva: 0, molhado: op.tempo === 'chuva' ? 1 : 0, helicoptero: false, despistadas: 0, dribles: 0, vPolicia: 0, perigo: 0, maisPerto: Infinity, chegaram: 0,
+    tempo: op.tempo || 'ciclo', chuva: 0, molhado: op.tempo === 'chuva' ? 1 : 0, helicoptero: false, despistadas: 0, dribles: 0, vPolicia: 0, perigo: 0, maisPerto: Infinity, chegaram: 0, setores: [], tempos: [], volta: 1, tVolta: 0,
   };
   const nomes = [...BOTS]; for (let i = nomes.length - 1; i > 0; i--) { const k = Math.floor(sorte() * (i + 1)); [nomes[i], nomes[k]] = [nomes[k], nomes[i]]; }
   // o grid: cada piloto na sua faixa, com as filas intercaladas
@@ -53,10 +53,10 @@ function montarDesafios(j, r) {
   const buracos = (s, lado) => { const L = [...Array(n).keys()].filter((i) => !lado || Math.sign(faixa(i, s)) === lado), q = Math.max(1, Math.round((lado ? 0.34 : 0.40) * L.length * (0.6 + 0.5 * r()))); const usa = []; if (!lado && r() < 0.6) usa.push(n - 1); while (usa.length < q) { const i = sortear(L); if (!usa.includes(i)) usa.push(i); } usa.forEach((i, k) => porBuraco(j, s + k * 21, faixa(i, s + k * 21) + (r() - 0.5) * 0.7, raio(), k < 3)); };
   const tambores = (s, lado) => { const L = [...Array(n).keys()].filter((i) => !lado || Math.sign(faixa(i, s)) === lado), q = Math.max(1, Math.round(L.length * 0.3)), usa = []; while (usa.length < q) { const i = sortear(L); if (!usa.includes(i)) usa.push(i); } usa.forEach((i, k) => { const z = s + k * 18, x = faixa(i, z); for (const [ds, dx] of [[0, -0.42], [0.25, 0.42], [1, 0]]) j.tambores.push({ id: ++j.contaId, s: z + ds, x: x + dx, giro: r() * 6, pavio: 0 }); }); };
   // no quarteirão dividido, uma rua dá caixas e a outra dá nitro. As duas têm os seus perigos
-  for (const i of p.ilhas) { const a = i.ini + 112, b = i.fim - 112; fila(a + 22, i.bom); galao(a + 30, faixa(i.bom > 0 ? 0 : n - 1, a + 30)); galao(a + 95, faixa(i.bom > 0 ? p.porLado - 1 : p.porLado, a + 95)); if (b - a > 150) { fila(b - 22, i.bom); galao(b - 26, faixa(i.bom > 0 ? 0 : n - 1, b - 26)); } (r() < 0.5 ? buracos : tambores)((a + b) / 2 - 6, i.bom); (r() < 0.6 ? buracos : tambores)((a + b) / 2 - 12, -i.bom); }
-  let proxTanque = p.largada + 900, ultimo = 'nada', caixaEm = p.largada + 190, galaoEm = p.largada + 330; const fim = p.chegada - 170;
+  for (const i of p.ilhas1) { const a = i.ini + 112, b = i.fim - 112; fila(a + 22, i.bom); galao(a + 30, faixa(i.bom > 0 ? 0 : n - 1, a + 30)); galao(a + 95, faixa(i.bom > 0 ? p.porLado - 1 : p.porLado, a + 95)); if (b - a > 150) { fila(b - 22, i.bom); galao(b - 26, faixa(i.bom > 0 ? 0 : n - 1, b - 26)); } (r() < 0.5 ? buracos : tambores)((a + b) / 2 - 6, i.bom); (r() < 0.6 ? buracos : tambores)((a + b) / 2 - 12, -i.bom); }
+  let proxTanque = p.largada + 900, ultimo = 'nada', caixaEm = p.largada + 190, galaoEm = p.largada + 330; const fim = p.largada + p.volta - 60;
   for (let s = p.largada + 190; s < fim;) {
-    if (proibido(s) || ilha(s) > 0 || proibido(s + 44)) { s += 12; continue; } const f = (s - p.largada) / (p.chegada - p.largada);
+    if (proibido(s) || ilha(s) > 0 || proibido(s + 44)) { s += 12; continue; } const f = (s - p.largada) / p.volta;
     if (s >= caixaEm) { fila(s); caixaEm = s + 430 + r() * 130; s += 105; continue; }
     const q = r();
     if (q > 0.72 && s > proxTanque) { const x = ilha(s) + p.HW - 1.65; j.tanques.push({ id: ++j.contaId, s, x, giro: -0.16, lado: 1, c: 4.4, l: 1.35, h: 3.3, v: 0, estourou: false, avisou: false }); proxTanque = s + 1500; ultimo = 'tanque'; }
@@ -64,6 +64,8 @@ function montarDesafios(j, r) {
     if (s > galaoEm) { galao(s + 62, faixa(Math.floor(r() * n), s + 62)); galaoEm = s + 420; }
     s += 190 - 60 * f + r() * 90;
   }
+  // nas outras voltas, tudo fica nos mesmos lugares (e o que explodiu é reposto)
+  const copiar = (L, ids) => { const base = [...L]; for (let v = 1; v < p.voltas; v++) for (const q of base) L.push({ ...q, s: q.s + v * p.volta, ...(ids ? { id: ids() } : {}) }); }, outro = () => ++j.contaId; copiar(j.caixas, () => j.caixas.length); copiar(j.galoes); for (const n of ['buracos', 'tambores', 'tanques', 'cones']) copiar(j[n], outro);
 }
 
 // O trânsito anda em velocidade certa em cada faixa: a posição dele sai só do relógio da corrida, igual em todos os aparelhos.
@@ -111,7 +113,7 @@ export function passoCorrida(j, dt, ent) {
 
 /** Motor em 0% ou carro preso: o guincho chega e devolve o carro à rua. Na corrida ninguém é eliminado. */
 function socorro(j, c, dt, e) {
-  if (c.forca <= 0) { if (!c.guincho) { c.guincho = K.guincho; c.eventos.push({ tipo: 'guincho' }); } c.guincho -= dt; if (c.guincho <= 0) { c.guincho = 0; c.forca = K.volta; c.tanque = Math.max(c.tanque, 0.4); voltar(j, c, 12); c.eventos.push({ tipo: 'voltou' }); } return; }
+  if (c.forca <= 0) { if (!c.guincho) { c.guincho = K.guincho; c.eventos.push({ tipo: 'guincho' }); } c.guincho -= dt; if (c.guincho <= 0) { c.guincho = 0; c.forca = K.devolve; c.tanque = Math.max(c.tanque, 0.4); voltar(j, c, 12); c.eventos.push({ tipo: 'voltou' }); } return; }
   const preso = c.v < 3 && !c.box.dentro && (c !== j || e.acel); c.parado = preso ? c.parado + dt : 0; if (c.parado > (c === j ? 3.5 : 2)) { c.parado = 0; voltar(j, c, 12); }
 }
 /** Põe o carro de volta no meio da faixa livre mais perto. */
@@ -226,6 +228,11 @@ function perigosDaRua(j, dt) {
 
 // ---------- posições e chegada ----------
 function posicoes(j) {
+  { // o tempo de cada volta e de cada terço dela
+    const p = j.pista, ini = p.largada + (j.volta - 1) * p.volta, n = j.setores.length, soma = (L) => L.reduce((a, b) => a + b, 0); j.tVolta = j.chegou ? j.tVolta : j.t - soma(j.tempos);
+    if (j.volta <= p.voltas && j.s >= ini + (p.volta * (n + 1)) / K.setores) { const q = j.tVolta - soma(j.setores); j.setores.push(q); j.eventos.push({ tipo: 'setor', n: n + 1, tempo: q });
+      if (n + 1 === K.setores) { const t = j.tVolta; j.tempos.push(t); j.melhorVolta = Math.min(j.melhorVolta || 1e9, t); j.setoresAntes = j.setores; if (j.volta < p.voltas) { j.setores = []; j.tVolta = 0; } j.volta++; j.eventos.push({ tipo: 'volta', n: j.volta - 1, tempo: t, falta: p.voltas - j.volta + 1 }); } }
+  }
   for (const c of j.corredores) if (!c.chegou && !c.remoto && c.s >= j.pista.chegada) cruzar(j, c, j.t);
   const L = [...j.corredores].sort((a, b) => (a.chegou && b.chegou ? a.chegou - b.chegou : a.chegou ? -1 : b.chegou ? 1 : b.s - a.s)); L.forEach((c, i) => { if (c === j && c.lugar !== i + 1) j.eventos.push({ tipo: 'lugar', de: c.lugar, para: i + 1 }); c.lugar = i + 1; }); j.ordem = L;
   const p = L[0]; if (!j.encerrou && p.chegou && (L.every((c) => c.chegou) || j.t > p.chegou + K.espera)) { j.encerrou = true; j.eventos.push({ tipo: 'encerrou' }); }
