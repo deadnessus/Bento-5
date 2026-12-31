@@ -83,10 +83,10 @@ export class Render {
         float fr=exp(-pow(atan(rd.x,-rd.z),2.)*1.6); vec3 nev=mix(vec3(.020,.030,.055),vec3(.36,.125,.062),fr*exp(-max(rd.y,0.)*6.)*.62)+uPoste*.010;
         { float ms=max(dot(rd,uSolD),0.); vec3 ns=vec3(.30,.19,.19)+vec3(1.15,.50,.16)*(pow(ms,4.)*.55+pow(ms,24.)*.5); nev=mix(nev,mix(ns,vec3(.22,.22,.25),uChuva*.7),uSol*.85); }
         c=c*T+nev*(1.-T);
-        if (uVol>.5) { // aumenta o volume de luz sem borrar as bordas dos carros
+        if (uVol>.01) { // aumenta o volume de luz sem borrar as bordas dos carros
           vec2 p=vUv*uVolPx-.5, f=fract(p), b=(floor(p)+.5)/uVolPx, e=1./uVolPx; vec3 s=vec3(0.); float tw=0.; float ref=min(dist,420.);
           for (int i=0;i<16;i++) { vec2 o=vec2(float(i&3),float(i>>2))-1.; vec4 v=texture2D(tVol,b+o*e); vec2 q2=abs(o-f)/2.; float wb=max(0.,1.-q2.x)*max(0.,1.-q2.y)+.002; wb/=.02+abs(v.a-ref)/(ref+1.); s+=v.rgb*wb; tw+=wb; }
-          c+=s/tw;
+          c+=s/tw*uVol;
         }
         gl_FragColor=vec4(min(c,vec3(90.)),1.);
       }`);
@@ -168,7 +168,7 @@ export class Render {
     const inv = this.mVol.uniforms.uInv.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); const V = this.mVol.uniforms, K = this.mComp.uniforms, F = this.mFim.uniforms;
     V.tProf.value = K.tProf.value = this.rtCena.depthTexture; V.uCam.value.setFromMatrixPosition(cam.matrixWorld); K.uCam.value.copy(V.uCam.value); K.uInv.value.copy(inv);
     if (ef.volume) this.passe(this.mVol, this.rtVol);
-    K.tCena.value = this.rtCena.texture; K.tVol.value = this.rtVol.texture; K.uVol.value = ef.volume ? 1 : 0; K.uVolPx.value.set(this.rtVol.width, this.rtVol.height); this.passe(this.mComp, this.rtComp);
+    K.tCena.value = this.rtCena.texture; K.tVol.value = this.rtVol.texture; K.uVol.value = ef.volume ? this.forcaVol ?? 1 : 0; /* o zoom das câmeras de TV atravessa muita névoa: lá ela é mais fraca */ K.uVolPx.value.set(this.rtVol.width, this.rtVol.height); this.passe(this.mComp, this.rtComp);
     if (ef.brilho) {
       let de = this.rtComp; this.rtB.forEach((b, i) => { const u = this.mDesce.uniforms; u.t.value = de.texture; u.px.value.set(1 / de.width, 1 / de.height); u.uPrim.value = i ? 0 : 1; this.passe(this.mDesce, b); de = b; });
       let a = this.rtB[5]; for (let i = 4; i >= 0; i--) { const u = this.mSobe.uniforms; u.t.value = a.texture; u.t2.value = this.rtB[i].texture; u.px.value.set(1 / a.width, 1 / a.height); u.k.value = 0.92; this.passe(this.mSobe, this.rtS[i]); a = this.rtS[i]; }

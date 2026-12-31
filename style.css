@@ -126,9 +126,10 @@ dd{margin:0;font-weight:900}
 @media (min-aspect-ratio:1/1) and (max-height:620px){#tela-graficos{width:min(500px,66vw)}#tela-graficos ul{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}#contagem{display:none}}
 @media (max-height:400px){#btn-graficos-pronto{top:9px;min-height:36px!important}#tela-graficos li{padding:0}#tela-graficos .opcoes button{min-height:38px}[role=switch]{height:34px;min-height:34px}[role=switch]::after{top:3px}}
 @media (max-aspect-ratio:1/1) and (max-height:760px){#tela-graficos small,#contagem{display:none}#tela-graficos li{padding:4px 0}}
-@media (max-aspect-ratio:1/1) and (max-height:600px){#tela-graficos{gap:6px}#tela-graficos li{padding:0}#tela-graficos .opcoes button{min-height:38px;font-size:14px}[role=switch]{height:32px;min-height:32px}[role=switch]::after{top:2px}}
+@media (max-aspect-ratio:1/1) and (max-height:700px){#tela-graficos{gap:6px}#tela-graficos li{padding:0}#tela-graficos .opcoes button{min-height:38px;font-size:14px}[role=switch]{height:32px;min-height:32px}[role=switch]::after{top:2px}}
 /* tela Carro e replay nas telas pequenas */
 @media (min-aspect-ratio:1/1) and (max-height:620px){#tela-carro{width:min(520px,68vw)}#tela-carro ul{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}#tela-carro small{display:none}}
 @media (max-height:480px){#tela-carro{gap:6px}#tela-carro .opcoes button{min-height:38px}#btn-carro-pronto{position:absolute;top:12px;right:20px;width:auto;min-height:40px!important;padding:2px 22px 0;font-size:19px}#replay{bottom:calc(8px + var(--b))}}
 @media (max-aspect-ratio:1/1) and (max-height:700px){#tela-carro small{display:none}#tela-carro{gap:9px}}
 @media (max-width:400px){.escolha{grid-template-columns:62px 1fr}#tela-carro .opcoes{gap:4px}#tela-carro .opcoes button{padding:3px 3px 0;font-size:14px}#replay{gap:8px;padding-left:12px}#replay button{padding:3px 10px 0;font-size:14px}}
+@media (max-aspect-ratio:1/1) and (max-height:700px){#tela-fim{gap:8px;padding:16px 22px}#tela-fim h2{font-size:27px}#tela-fim .botoes-fim{display:grid;grid-template-columns:1fr 1fr;gap:8px}#btn-de-novo{grid-column:1/-1;min-height:50px}#tela-fim dl div:nth-child(n+5){display:none}}

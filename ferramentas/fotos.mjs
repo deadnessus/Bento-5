@@ -8,12 +8,15 @@ const s = http.createServer((q, r) => { const f = path.join(raiz, decodeURICompo
 await new Promise((ok) => s.once('listening', ok)); fs.mkdirSync(pasta, { recursive: true });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: w, height: h } });
 let erros = 0; p.on('pageerror', (e) => { erros++; console.log('ERRO', e.message); }); p.on('console', (m) => { if (m.type() === 'error') { erros++; console.log('ERRO', m.text()); } });
-await p.addInitScript(() => { window.__parado = true; }); await p.goto(`http://127.0.0.1:${s.address().port}/?qualidade=alta`); await p.waitForFunction('window.__reta', null, { timeout: 120000 });
+await p.addInitScript(() => { window.__parado = true; }); await p.goto(`http://127.0.0.1:${s.address().port}/?robo&qualidade=alta`); await p.waitForFunction('window.__reta', null, { timeout: 120000 });
 const cenas = {
   menu: () => window.__reta.passar(30),
   largada: () => { document.getElementById('btn-fugir').click(); window.__reta.passar(70); },
-  cerco: () => { const R = window.__reta; R.j.t = 60; R.j.policias.push(...[1, 2].map((i) => ({ ...R.j.policias[0], id: 90 + i }))); R.j.policias.forEach((q, i) => { q.s = R.j.s + [1.5, -1, -7][i % 3]; q.x = R.j.x + [2.6, -2.6, 0.4][i % 3]; q.v = R.j.v; }); R.j.cerco = 0.6; R.passar(6); },
-  pego: () => { const R = window.__reta; R.j.fim = true; R.j.eventos.push({ tipo: 'pego' }); R.passar(280); },
+  freada: () => { const R = window.__reta; window.__piloto = () => ({ freio: true, dir: 0.8 }); R.passar(30); window.__piloto = null; },
+  chuva: () => { const R = window.__reta; R.sair?.(); Object.assign(R.salvo, { ceu: 'noite', tempo: 'chuva' }); R.jogar(); R.passar(90); },
+  perto: () => { const R = window.__reta; R.j.policias.push(...[1, 2].map((i) => ({ ...R.j.policias[0], id: 90 + i }))); R.j.policias.forEach((q, i) => { q.s = R.j.s + [-9, -13, -19][i % 3]; q.x = R.j.x + [2.6, -2.6, 0.4][i % 3]; q.v = R.j.v; }); R.passar(6); },
+  pego: () => { const R = window.__reta; R.j.policias[0].s = R.j.s - 4.2; R.j.policias[0].x = R.j.x; R.passar(280); },
+  replay: () => { const R = window.__reta; R.verReplay(); R.passar(60); },
 };
-for (const [n, f] of Object.entries(cenas)) { await p.evaluate(f); await p.evaluate(() => { const R = window.__reta; R.ver(); R.ver(); if (R.estado === 'jogo') R.hud.mostrar(); }); await p.screenshot({ path: path.join(pasta, `${n}-${w}x${h}.png`) }); console.log(`fotos/${n}-${w}x${h}.png`); }
+for (const [n, f] of Object.entries(cenas)) { await p.evaluate(f); await p.evaluate(() => { const R = window.__reta; R.ver(); R.ver(); if (R.estado === 'jogo') R.hud.mostrar(1); }); await p.screenshot({ path: path.join(pasta, `${n}-${w}x${h}.png`) }); console.log(`fotos/${n}-${w}x${h}.png`); }
 await b.close(); s.close(); process.exit(erros ? 1 : 0);
