@@ -38,7 +38,7 @@ export const FISICA = {
   downforce: 2.4,                          // aperta o carro no chão, também com o quadrado da velocidade
   aderencia: 1.85, B: 11, C: 1.42, perdeChuva: 0.30, perdeGasto: 0.30,
   gastaTempo: 0.0016, gastaDeriva: 0.022,
-  estercoMax: 0.55, estercoMin: 0.17, guia: 1.7, firme: 0.20, vira: 0.42, gira: 1.6, maoSolta: 0.42, ajuda: 3.2,
+  estercoMax: 0.55, estercoMin: 0.17, guia: 1.7, firme: 0.20, vira: 0.42, gira: 1.6, maoSolta: 0.42, ajuda: 3.2, puxaNaCurva: 9, // puxaNaCurva: com o volante solto numa curva forte (m/s²), o carro vai abrindo
   mola: 95, amortece: 11,
   bordaDaPista: 7.15,
   superficies: { // adere: aderência; segura: quanto freia (m/s²); vibra: 0 a 1
@@ -108,3 +108,36 @@ export const CHICANE = { cada: 1300, vao: 88 }; // vao: metros entre uma fila de
 export const CLIMA = { solAte: 34, noiteEm: 78, chuvaEm: 62, chuvaDura: 60, secaDura: 46, muda: 9, molha: 7, enxuga: 16 };
 // O acostamento muda a cada 72 m: z (zebra), g (grama) ou b (brita). Na ponte é sempre zebra.
 export const ACOSTAMENTO = { bloco: 72, desenho: 'zggbzzgbbzgz' };
+
+// ---------- modo Corrida ----------
+// Várias ruas até a chegada. A rua faz curvas e, em alguns lugares, um quarteirão no meio separa duas ruas lado a lado.
+export const CORRIDA = {
+  largada: 260, chegada: 9760, minimo: 2, maximo: 16,
+  contagem: 3.8,          // 3, 2, 1, já
+  toco: 7,                // batida entre pilotos: diferença de velocidade (m/s) que já conta como batida forte
+  guincho: 3.2, volta: 0.6, // motor em 0%: o guincho demora isso e devolve o carro com 60% do motor
+  tomba: 2.4, rodopia: 1.5, // pego pela bola de fogo: capota; atingido por foguete, tiro ou óleo: roda
+  fantasma: 2.2,          // depois de voltar, ninguém encosta em você por este tempo
+  espera: 75,             // depois que o primeiro chega, os outros têm este tempo
+  tanque: 14000,          // na corrida, o tanque dá para chegar, com folga
+};
+export const CURVA = { rampa: 44, passo: 8 };                    // a curva entra e sai aos poucos
+export const ILHA = { rampa: 105, meia: 8.5, comp: [400, 500] }; // o quarteirão do meio: 17 m de largura
+
+// As caixas secretas. Cada linha diz a chance de cada coisa para quem está em primeiro e para quem está em último.
+export const ITENS = {
+  foguete: { nome: 'Foguete', frente: 0.02, atras: 0.32 },   // persegue o carro da frente
+  tiros: { nome: 'Tiro triplo', frente: 0.16, atras: 0.24 }, // três tiros retos
+  bomba: { nome: 'Bomba', frente: 0.28, atras: 0.06 },       // fica para trás e estoura quando alguém chega perto
+  oleo: { nome: 'Óleo', frente: 0.28, atras: 0.06 },         // poça que faz rodar
+  escudo: { nome: 'Escudo', frente: 0.24, atras: 0.08 },     // segura um golpe
+  turbo: { nome: 'Turbo', frente: 0.02, atras: 0.24 },       // nitro de graça
+};
+export const ARMA = {
+  sorteia: 0.9, caixaVolta: 4, galaoVolta: 7,
+  foguete: { mais: 46, vida: 4.6, alcance: 230, mira: 9, perto: 20, miraPerto: 3.4 }, // de perto ele quase não corrige: um desvio rápido escapa
+  tiros: { mais: 78, vida: 1.5, vezes: 3, entre: 0.17 },
+  bomba: { arma: 0.55, vida: 45, raio: 2.6, forca: 0.8 }, oleo: { vida: 30, raio: 2.1 },
+  escudo: 9, turbo: 2.6, imune: 3.4,
+};
+export const BOTS = ['Raio', 'Trovão', 'Foguinho', 'Pipoca', 'Brisa', 'Ligeiro', 'Faísca', 'Canela', 'Tornado', 'Paçoca', 'Cometa', 'Jabuti', 'Pimenta', 'Neblina', 'Turbina', 'Mandioca'];

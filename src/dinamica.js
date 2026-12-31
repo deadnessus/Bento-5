@@ -2,7 +2,7 @@
 // O que ela faz: motor turbo com curva de torque e 6 marchas, tração e autoblocante, ABS e controle de tração, resistência do
 // ar, downforce, peso que passa de uma roda para a outra, temperatura de pneu e freio, e pneu que só segura até um limite.
 import { CARRO, FISICA as K, SALTO, TRILHO } from './config.js';
-import { inclinacao } from './pista.js';
+import { inclinacao, curvatura, rumoDaFaixa, emBase, ilha } from './pista.js';
 
 const limitar = (v, a, b) => (v < a ? a : v > b ? b : v);
 const perto = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -51,6 +51,8 @@ export const psi = (mo) => mo.turbo * K.turbo.psi;
 // ---------- pneu e chão ----------
 /** O que tem embaixo de cada roda. acost: o tipo do acostamento daqui ('zebra', 'grama' ou 'brita'). */
 export const superficie = (x, acost) => (Math.abs(x) < K.bordaDaPista ? 'asfalto' : acost);
+/** O mesmo para as ruas da corrida: x de verdade, com a rua mais larga e o quarteirão do meio (a beira dele tem zebra). */
+const chaoEm = (x, s, acost) => { const i = ilha(s); return i > 0.3 && Math.abs(x) < i + 0.35 ? 'zebra' : superficie(emBase(x, s), acost); };
 export const tiraDe = (x) => limitar(Math.floor(x / TRILHO.larg + TRILHO.tiras / 2), 0, TRILHO.tiras - 1);
 /** O asfalto no começo: limpo no meio, com pedrisco nas beiras. */
 export const criarTrilho = () => Array.from({ length: TRILHO.tiras }, (_, i) => { const x = Math.abs((i - TRILHO.tiras / 2 + 0.5) * TRILHO.larg); return x > 6.9 ? -0.7 : x > 6 ? -0.3 : 0; });
@@ -100,7 +102,8 @@ export function andarDinamica(j, dt, ent, nitro, acost) {
 function passoFino(j, dt, ent, nitro, acost) {
   const psi = -j.giro, om = -j.giroV, c = Math.cos(psi), s = Math.sin(psi), u = j.v * c + j.vx * s, w = j.vx * c - j.v * s, forca = j.forca ?? 1;
   const dir = limitar(ent.dir || 0, -1, 1), U = Math.max(Math.abs(u), 4), anda = (!!ent.acel || nitro) && !ent.freio && forca > 0;
-  const alvoL = dir * Math.min(CARRO.lado, j.v * K.vira), alvo = Math.atan2(alvoL, Math.max(j.v, 7));
+  const curva = curvatura(j.s), abre = rumoDaFaixa(j.x, j.s), gira = curva * j.v, foge = Math.abs(curva) * j.v * j.v; // na curva a rua vira embaixo do carro: os pneus é que seguram
+  const alvoL = dir * Math.min(CARRO.lado, j.v * K.vira) + abre * j.v, alvo = Math.atan2(alvoL, Math.max(j.v, 7));
   // direção: aponta para onde a pessoa pediu e contraesterça sozinha quando a traseira sai
   const max = K.estercoMin + (K.estercoMax - K.estercoMin) * Math.exp(-j.v / 16), beta = Math.atan2(w, U);
   j.esterco = perto(j.esterco, limitar(K.guia * (alvo - psi) - K.firme * om, -max, max) + limitar(beta, -0.5, 0.5), 26, dt);
@@ -116,8 +119,8 @@ function passoFino(j, dt, ent, nitro, acost) {
   if (!anda && !ent.freio) corpo -= K.massa * K.freioMotor * Math.min(1, j.motor.rpm / K.corte);
   let Fx = corpo, Fy = 0, M = 0, patina = 0, deriva = 0, vib = 0, trava = 0;
   for (let i = 0; i < 4; i++) {
-    const tras = i > 1, lado = i % 2 ? 1 : -1, px = (lado * K.bitola) / 2, pz = tras ? -K.b : K.a, x = j.x + px * c + pz * s, sup = j.rodas[i] = superficie(x, acost), S = K.superficies[sup], tr = j.trilho ? j.trilho[tiraDe(x)] : 0;
-    const D = ad * S.adere * aderenciaDoCalor(j.calor[i]) * (sup === 'asfalto' ? 1 + tr * (tr > 0 ? TRILHO.gruda : TRILHO.escorrega) : 1) * N[i] * Math.pow(N[i] / N0, -0.12), alfa = (tras ? 0 : j.esterco) - Math.atan2(w + pz * om, U);
+    const tras = i > 1, lado = i % 2 ? 1 : -1, px = (lado * K.bitola) / 2, pz = tras ? -K.b : K.a, xr = j.x + px * c + pz * s, x = emBase(xr, j.s), sup = j.rodas[i] = chaoEm(xr, j.s, acost), S = K.superficies[sup], tr = j.trilho ? j.trilho[tiraDe(x)] : 0;
+    const D = ad * S.adere * aderenciaDoCalor(j.calor[i]) * (sup === 'asfalto' ? 1 + tr * (tr > 0 ? TRILHO.gruda : TRILHO.escorrega) : 1) * N[i] * Math.pow(N[i] / N0, -0.12), alfa = (tras ? 0 : j.esterco) - Math.atan2(w + pz * (om + gira), U);
     // autoblocante: a roda com mais peso recebe mais força que a outra do mesmo eixo
     const o = i ^ 1, parte = 0.5 * (1 + (K.blocante * (N[i] - N[o])) / (N[i] + N[o]) * 2), eixo = tras ? 1 - naFrente : naFrente;
     let fx = puxa * eixo * parte, giraFalso = false; const quer = fx / D;
@@ -129,9 +132,9 @@ function passoFino(j, dt, ent, nitro, acost) {
   }
   Fx -= K.arrasto * (j.vacuo ? 1 - K.vacuo : 1) * j.v * Math.hypot(j.v, j.vx); // o ar segura com o quadrado da velocidade
   j.patina = perto(j.patina, patina, 12, dt); j.deriva = perto(j.deriva, j.v > 8 ? deriva : 0, 14, dt); j.trava = perto(j.trava, trava && j.v > 6 ? 1 : 0, 14, dt); j.vibra = perto(j.vibra, vib, 12, dt);
-  j.v = Math.max(0, j.v + ((Fx * c - Fy * s) / K.massa) * dt); j.vx += ((Fx * s + Fy * c) / K.massa) * dt;
+  j.v = Math.max(0, j.v + ((Fx * c - Fy * s) / K.massa) * dt); j.vx += ((Fx * s + Fy * c) / K.massa - gira * j.v) * dt;
   let o = om + (M / K.inercia) * dt; o -= Math.max(0, Math.abs(psi) - 0.55) * Math.sign(psi) * 60 * dt; o *= Math.exp(-K.gira * dt); // não deixa rodar de vez
-  if (Math.abs(dir) < 0.12) j.vx = perto(j.vx, 0, K.ajuda * aderencia(j), dt); // soltou o volante: o carro endireita sozinho
+  if (Math.abs(dir) < 0.12) j.vx = perto(j.vx, abre * j.v, K.ajuda * aderencia(j) * (1 - limitar(foge / K.puxaNaCurva, 0, 0.85)), dt); // soltou o volante: o carro endireita sozinho
   if (forca <= 0) j.v = Math.max(0, j.v - 6 * dt); // motor quebrado ou tanque vazio: só rola até parar
   if (j.v < 5) { const k = 1 - j.v / 5; o = perto(o, psi * -3, 8 * k, dt); j.vx = perto(j.vx, Math.tan(psi) * j.v, 10 * k, dt); }
   j.giroV = -limitar(o, -6, 6); j.giro += j.giroV * dt; j.v -= SALTO.ladeira * inclinacao(j.s) * dt; j.v = limitar(j.v, 0, CARRO.vNitro);

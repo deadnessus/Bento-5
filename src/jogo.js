@@ -1,42 +1,37 @@
 // Regras da fuga. Arquivo puro: não usa tela, som nem three.js, para poder ser testado com "npm test".
 import { PISTA, CARRO, NITRO, MOTOR, POLICIA, TRAFEGO, BLOQUEIO, GALAO, TIPOS, SALTO, DESAFIO, BURACO, EXPLOSAO, TRILHO, BARREIRA, BOX, TANQUE, PROVA, CHICANE } from './config.js';
-import { naPonte, centroDaPonte, acostamento, barreira, centroDoBox, noBox } from './pista.js';
+import { naPonte, centroDaPonte, acostamento, barreira, centroDoBox, noBox, meia, beiraDaIlha, atalho, emBase, largo } from './pista.js';
 import { criarDinamica, criarMotor, andarDinamica, trocarMarcha, noVacuo, criarTrilho, tiraDe } from './dinamica.js';
 import { voar, noAr, dirigirTransito, andarPolicia, despistar, velocidadeDaPolicia } from './ia.js';
 import { chuvaEm, molhar } from './clima.js';
+import { sorteador } from './sorte.js';
+
+export { sorteador };
 
 const limitar = (v, a, b) => (v < a ? a : v > b ? b : v);
 const perto = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-export function sorteador(semente) {
-  let a = semente >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** Um carro novo, com motor, pneus e tanque cheios. Serve para o jogador da fuga e para todos os pilotos da corrida. */
+export const criarCarro = (s, op = {}, v = 34) => ({
+  s, s0: s, x: 1.75, v, vx: 0, giro: 0, giroV: 0, freando: false, acelerando: false,
+  nitro: 0.6, usandoNitro: false, protegido: 0, raspando: 0, descanso: 0,
+  forca: 1, motor: Object.assign(criarMotor(v), { manual: !!op.manual }), ...criarDinamica(op), fora: 'asfalto', // forca: quanto o motor ainda tem (1 = 100%)
+  danos: { frente: 0, tras: 0, esq: 0, dir: 0 }, raspa: 0, tanque: 1, box: { em: 0, veio: 0, dentro: false, esconde: 0, feito: null, paradas: 0 },
+  vTopo: v, batidas: 0, finos: 0, ar: 0, vy: 0, voo: 0, saltos: 0, pontesAvisadas: null, avisos: {}, // ar: altura do carro acima da rua; vy: velocidade para cima
+});
 
 /** op: { s: onde começa, manual, tracao, abs, ctrl, tempo: 'ciclo' | 'seco' | 'chuva' } */
 export function criarJogo(semente = 1, op = {}) {
   const sorte = sorteador(semente), s = op.s || 0;
   const j = {
-    sorte, t: 0, fim: false, motivo: null, nivel: 1,
-    s, s0: s, x: 1.75, v: 34, vx: 0, giro: 0, giroV: 0, freando: false, acelerando: false,
-    nitro: 0.6, usandoNitro: false, protegido: 0, raspando: 0, descanso: 0,
-    forca: 1, motor: criarMotor(34), ...criarDinamica(op), fora: 'asfalto', trilho: criarTrilho(), // forca: quanto o motor ainda tem (1 = 100%)
-    tempo: op.tempo || 'ciclo', chuva: 0, molhado: op.tempo === 'chuva' ? 1 : 0,
-    danos: { frente: 0, tras: 0, esq: 0, dir: 0 }, amassos: [], raspa: 0,
-    tanque: 1, box: { em: 0, veio: 0, dentro: false, esconde: 0, feito: null, paradas: 0 }, amarela: null, pena: 0, penas: 0, chicanes: [], proxChicane: s + 900,
-    vTopo: 34, despistadas: 0, finos: 0, batidas: 0, dribles: 0, km: 0,
+    ...criarCarro(s, op), sorte, t: 0, fim: false, motivo: null, nivel: 1, trilho: criarTrilho(),
+    tempo: op.tempo || 'ciclo', chuva: 0, molhado: op.tempo === 'chuva' ? 1 : 0, amassos: [],
+    amarela: null, pena: 0, penas: 0, chicanes: [], proxChicane: s + 900, despistadas: 0, dribles: 0, km: 0,
     policias: [], transito: [], bloqueios: [], galoes: [], eventos: [],
     vPolicia: POLICIA.v0, perigo: 0, maisPerto: Infinity, proxBote: 3,
     proxBloqueio: 0, proxGalao: s + 300, esperaViatura: 0, contaId: 0, helicoptero: false,
-    ar: 0, vy: 0, voo: 0, saltos: 0, // ar: altura do carro acima da rua; vy: velocidade para cima
-    buracos: [], tambores: [], tanques: [], cones: [], proxDesafio: 0, proxTanque: 0, pontesAvisadas: null, avisos: {},
+    buracos: [], tambores: [], tanques: [], cones: [], proxDesafio: 0, proxTanque: 0,
   };
-  j.motor.manual = !!op.manual;
   for (let i = 0; i < 4; i++) porTransito(j, 110 + i * 45);
   porViatura(j, -70);
   return j;
@@ -86,7 +81,7 @@ export function passo(j, dt, ent) {
   if (r.helicoptero && !j.helicoptero) { j.helicoptero = true; j.eventos.push({ tipo: 'helicoptero' }); }
   { const c = chuvaEm(j.t, j.tempo); if (c > 0.05 && j.chuva <= 0.05 && j.t > 1) j.eventos.push({ tipo: 'chuva' }); j.chuva = c; j.molhado = molhar(j.molhado, c, dt); }
 
-  andarJogador(j, dt, ent);
+  andarCarro(j, dt, ent);
   andarTransito(j, dt);
   box(j, dt); prova(j, dt); emborrachar(j, dt);
   j.policias = j.policias.filter((p) => !(p.fora && p.s < j.s - 90) && p.s > j.s - 420);
@@ -114,16 +109,17 @@ function toque(j) {
 }
 
 /** Bateu num carro: acima de 165 km/h, o motor perde 10%. Cada carro só conta uma vez. */
-function perderMotor(j, v) {
+export function perderMotor(j, v) {
   if (v <= limiteDaBatida(j) || j.forca <= 0) return false;
   j.forca = Math.max(0, Math.round((j.forca - MOTOR.perde) * 100) / 100); j.eventos.push(j.forca > 0 ? { tipo: 'motor', forca: j.forca } : { tipo: 'motorParou' }); return true;
 }
 const penalizar = (j, seg, porque) => { j.pena += seg; j.penas++; j.eventos.push({ tipo: 'pena', seg, porque }); };
 /** O tempo que vale: o da fuga menos as penalidades. */
 export const tempoFinal = (j) => Math.max(0, j.t - j.pena);
-const amassar = (j, onde, k) => { j.danos[onde] = Math.min(1, j.danos[onde] + k); };
+export const amassar = (j, onde, k) => { j.danos[onde] = Math.min(1, j.danos[onde] + k); };
 
-function andarJogador(j, dt, ent) {
+/** Um carro com motorista: nitro, marchas, pneus, gasolina, barreira e salto. Vale para você e para os pilotos da corrida. */
+export function andarCarro(j, dt, ent) {
   j.protegido = Math.max(0, j.protegido - dt); j.raspando = Math.max(0, j.raspando - dt); j.descanso = Math.max(0, j.descanso - dt);
   if (!ent.nitro || j.nitro > 0.35) j.semNitro = false; else if (j.nitro <= 0) j.semNitro = true; // acabou: só volta depois de soltar o botão ou encher um pouco
   const quer = ent.nitro && j.forca > 0 && !j.semNitro && j.nitro > (j.usandoNitro ? 0 : NITRO.minimo);
@@ -137,17 +133,17 @@ function andarJogador(j, dt, ent) {
   if (noAr(j)) { // no ar, a roda não empurra, não freia e quase não vira
     j.v = Math.max(0, j.v + (quer ? 4 : -2) * dt); const lado = limitar(ent.dir || 0, -1, 1) * Math.min(CARRO.lado, j.v * 0.42);
     j.vx = perto(j.vx, lado, SALTO.viraNoAr, dt); j.giroV += (-j.giro * 26 - j.giroV * 5) * dt; j.giro += j.giroV * dt; j.deriva = j.patina = j.trava = j.vibra = 0; j.vacuo = false;
-  } else { j.vacuo = noVacuo(j, j.transito) || noVacuo(j, j.policias); andarDinamica(j, dt, ent, !!quer, fora); }
+  } else { j.vacuo = noVacuo(j, j.transito) || noVacuo(j, j.corredores || j.policias); andarDinamica(j, dt, ent, !!quer, fora); }
   if (!j.motor.manual && j.motor.marcha !== marcha) j.eventos.push({ tipo: 'marcha', d: j.motor.marcha - marcha });
   if (j.motor.marcha < marcha && j.motor.rpm > 4200 && j.t - (j.tEstouro || 0) > 0.35) { j.tEstouro = j.t; j.eventos.push({ tipo: 'estouro' }); } // redução: sobra gasolina e o escapamento cospe fogo
   j.fora = j.rodas.find((q) => q !== 'asfalto') || 'asfalto'; if (noAr(j)) j.fora = 'asfalto';
   j.vTopo = Math.max(j.vTopo, j.v);
 
-  if (j.v > 1 && j.forca > 0) { j.tanque = Math.max(0, j.tanque - (Math.abs(j.v) * dt * (j.acelerando ? 1 : 0.35)) / TANQUE.metros); // gasta combustível
+  if (j.v > 1 && j.forca > 0) { j.tanque = Math.max(0, j.tanque - (Math.abs(j.v) * dt * (j.acelerando ? 1 : 0.35)) / (j.metrosDoTanque || TANQUE.metros)); // gasta combustível
     if (j.tanque < TANQUE.baixo && !j.avisos.tanque) { j.avisos.tanque = 1; j.eventos.push({ tipo: 'combustivel' }); } if (!j.tanque) { j.semMotor = j.forca; j.forca = 0; j.eventos.push({ tipo: 'motorParou', tanque: true }); } }
 
   j.x += j.vx * dt; encostarNaBarreira(j, dt);
-  const s0 = j.s; j.s += j.v * dt;
+  const s0 = j.s; j.s += j.v * dt * atalho(j.x, j.s);
   const pouso = voar(j, dt, s0);
   if (noAr(j)) j.voo += dt;
   else if (j.voo && !j.ar) { // só conta quando as rodas encostam mesmo
@@ -162,25 +158,27 @@ function andarJogador(j, dt, ent) {
 
 // A barreira é uma mola com amortecedor: afunda, segura o carro e fica amassada. Não devolve a batida nem gruda.
 function encostarNaBarreira(j, dt) {
-  const l = Math.sign(j.x) || 1, tipo = barreira(j.s), velho = j.amassos.reduce((m, a) => (a.lado === l && Math.abs(a.s - j.s) < 5 ? Math.max(m, a.fundo) : m), 0), fundo = Math.abs(j.x) - PISTA.meia;
+  const lado = Math.sign(j.x) || 1, dentro = beiraDaIlha(j.s) - Math.abs(j.x), ilha = dentro > 0; // ilha: a barreira do quarteirão que separa as duas ruas
+  const l = ilha ? -lado : lado, tipo = ilha ? 'rail' : barreira(j.s), limite = ilha ? beiraDaIlha(j.s) : meia(j.s), velho = j.amassos.reduce((m, a) => (a.lado === l && Math.abs(a.s - j.s) < 5 ? Math.max(m, a.fundo) : m), 0), fundo = ilha ? dentro : Math.abs(j.x) - limite;
   if (fundo <= 0) { j.raspa = Math.max(0, j.raspa - dt); return; }
   const sai = j.vx * l, forte = !j.raspa && sai > 2.5; let a = BARREIRA.mola[tipo] * fundo + BARREIRA.amortece * Math.max(0, sai); if (sai < 0) a *= 0.12; // na volta ela já gastou a força
   if (forte) { j.eventos.push({ tipo: 'mureta', forca: sai, lado: l, de: tipo }); amassar(j, l > 0 ? 'dir' : 'esq', 0.03 + sai * (tipo === 'pneus' ? 0.006 : 0.012)); j.giroV += l * Math.min(1.2, sai * 0.1); }
   j.raspa = 0.35; j.vx -= l * a * dt; if (j.vx * l < -1.2) j.vx = -l * 1.2;
-  const max = BARREIRA.fundo[tipo]; if (fundo > max) { j.x = l * (PISTA.meia + max); if (j.vx * l > 0) j.vx = 0; }
-  j.v = Math.max(Math.min(j.v, 12), j.v - (BARREIRA.arrasta + a * 0.05) * dt); j.raspando = 0.12; j.ladoRaspa = l;
+  const max = BARREIRA.fundo[tipo]; if (fundo > max) { j.x = ilha ? lado * (limite - max) : l * (limite + max); if (j.vx * l > 0) j.vx = 0; }
+  j.v = Math.max(Math.min(j.v, 12), j.v - (BARREIRA.arrasta + a * 0.05) * dt); j.raspando = 0.12; j.ladoRaspa = l; if (ilha) return;
   if (fundo > velho + 0.02) { const m = j.amassos.find((q) => q.lado === l && Math.abs(q.s - j.s) < 5); if (m) { m.fundo = Math.max(m.fundo, Math.min(max, fundo)); if (fundo > velho + 0.06) m.s = j.s; } else { j.amassos.push({ s: j.s, lado: l, fundo: Math.min(max, fundo) }); if (j.amassos.length > BARREIRA.max) j.amassos.shift(); } }
 }
 
 // ---------- emborrachamento, box e direção de prova ----------
-function emborrachar(j, dt) {
+export function emborrachar(j, dt) {
   const T = j.trilho; j.tTrilho = (j.tTrilho || 0) + dt; if (j.tTrilho < 0.2) return; const h = j.tTrilho; j.tTrilho = 0;
   for (let i = 0; i < T.length; i++) { const x = Math.abs((i - T.length / 2 + 0.5) * TRILHO.larg), sujo = x > 6.9 ? -1 : x > 6 ? -0.6 : -0.25; T[i] += (sujo - T[i]) * TRILHO.perde * h; if (T[i] > 0) T[i] = Math.max(0, T[i] - TRILHO.lava * j.chuva * h); }
-  for (const c of [j, ...j.transito, ...j.policias]) if (c.v > 4 && !(c.ar > 0.1) && Math.abs(c.s - j.s) < 130) for (const l of [-0.75, 0.75]) { const i = tiraDe(c.x + l); T[i] = Math.min(1, T[i] + TRILHO.ganha * h * (1 - Math.max(0, T[i])) * (c === j ? 2.2 : 0.5)); }
+  for (const c of j.corredores ? [...j.corredores, ...j.transito] : [j, ...j.transito, ...j.policias]) if (c.v > 4 && !(c.ar > 0.1) && Math.abs(c.s - j.s) < 130) for (const l of [-0.75, 0.75]) { const i = tiraDe(emBase(c.x + l, c.s)); T[i] = Math.min(1, T[i] + TRILHO.ganha * h * (1 - Math.max(0, T[i])) * (c === j ? 2.2 : 0.5)); }
 }
 
-function box(j, dt) {
-  const b = j.box, m = centroDoBox(j.s + 200), d = m - j.s, dentro = noBox(j.s) && j.x > BOX.x; j.distBox = d > -BOX.meio ? d : Infinity;
+/** A vaga do box. Vale para qualquer carro (na corrida, os bots também param). */
+export function box(j, dt) {
+  const b = j.box, m = centroDoBox(j.s + 200), d = m - j.s, dentro = noBox(j.s) && j.x > BOX.x + largo(j.s); j.distBox = d > -BOX.meio ? d : Infinity;
   if (d > 0 && d < BOX.avisa && b.avisado !== m && j.s - j.s0 > 300) { b.avisado = m; j.eventos.push({ tipo: 'box' }); }
   if (dentro && !b.dentro) { b.veio = j.v; b.rapido = j.v > BOX.limite; } if (b.dentro && !dentro) b.em = 0; b.dentro = dentro;
   // de box, a polícia perde você de vista por alguns segundos
@@ -308,7 +306,7 @@ const vagaDoBox = (j) => { const m = centroDoBox(j.s + 60); return Math.abs(m - 
 const filas = (j) => j.chicanes.flatMap((q) => q.filas.flatMap((f) => [1.6, 4.2, 6.6].map((x) => ({ s: f.s - 2, x: f.lado * x, l: 1.3, v: 0, mole: true }))));
 const perigos = (j) => [...vagaDoBox(j), ...filas(j), ...j.buracos.map((b) => ({ s: b.s, x: b.x, l: b.r - 0.2, v: 0 })), ...j.tambores.map((t) => ({ s: t.s, x: t.x, l: 0.4, v: 0 }))];
 
-function porBuraco(j, s, x, r, cones = true) {
+export function porBuraco(j, s, x, r, cones = true) {
   const b = { id: ++j.contaId, s, x, r, fundo: 0.24 + r * 0.12, sem: j.sorte(), ja: new Set() }; j.buracos.push(b);
   if (cones) for (const [ds, dx, luz] of [[-r - 5.5, 0, true], [-r - 2.6, -r * 0.75], [-r - 2.6, r * 0.75]]) j.cones.push({ luz: !!luz, s: s + ds, x: x + dx, y: 0, vs: 0, vx: 0, vy: 0, giro: j.sorte() * 6, tomba: 0, solto: false, fase: b.sem });
   return b;
@@ -344,9 +342,9 @@ function explodir(j, s, x, forca, motivo) {
   for (const t of j.tambores) if (!t.pavio && Math.hypot(t.s - s, t.x - x) < 3) t.pavio = 0.09 + j.sorte() * 0.06;
   for (const c of j.cones) if (Math.hypot(c.s - s, c.x - x) < raio) derrubar(j, c, (c.s - s) * 2, (c.x - x) * 2, 7);
 }
-function derrubar(j, c, vs, vx, vy) { c.solto = true; c.vs = vs; c.vx = vx + (j.sorte() - 0.5) * 3; c.vy = vy; c.vt = 4 + j.sorte() * 6; }
+export function derrubar(j, c, vs, vx, vy) { c.solto = true; c.vs = vs; c.vx = vx + (j.sorte() - 0.5) * 3; c.vy = vy; c.vt = 4 + j.sorte() * 6; }
 
-const emCima = (c, d, fs, fx) => !noAr(c) && Math.abs(c.s - d.s) < fs && Math.abs(c.x - d.x) < fx;
+export const emCima = (c, d, fs, fx) => !noAr(c) && Math.abs(c.s - d.s) < fs && Math.abs(c.x - d.x) < fx;
 
 function desafios(j, dt) {
   if (!j.proxDesafio) j.proxDesafio = j.s + DESAFIO.primeiro;

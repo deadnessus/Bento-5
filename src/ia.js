@@ -26,11 +26,11 @@ export const velocidadeSegura = (d, alvo, a) => Math.sqrt(alvo * alvo + 2 * a * 
  * O traçado: escolhe para onde ir e a que velocidade. c: o carro; quer: onde ele gostaria de estar; coisas: { s, x, v, l, c, mole } (mole: cone, dá para atropelar).
  * Devolve { x, teto, livre }: teto é a velocidade que ainda permite frear a tempo.
  */
-export function tracado(c, quer, coisas, freio = 20) {
+export function tracado(c, quer, coisas, freio = 20, postos = POSTOS) {
   let melhor = c.x, menor = Infinity, livre = true;
   const vistos = []; for (const o of coisas) { const d = o.s - c.s; if (o !== c && d > -(o.c || 0) - c.c - 1 && d < 14 + c.v * 1.9) vistos.push([o, d - (o.c || 0) - c.c, (o.l || 0) + c.l + 0.35]); }
-  for (const x of [quer, c.x, ...POSTOS]) {
-    if (Math.abs(x) > BORDA + 0.01) continue; let custo = Math.abs(x - quer) + Math.abs(x - c.x) * 0.35, bate = false, pior = 0;
+  const de = postos[0] - 0.01, ate = postos[postos.length - 1] + 0.01; for (const x of [quer, c.x, ...postos]) { // postos: os lugares da rua que ele pode escolher, da esquerda para a direita
+    if (x < de || x > ate) continue; let custo = Math.abs(x - quer) + Math.abs(x - c.x) * 0.35, bate = false, pior = 0;
     for (const [o, d, l] of vistos) {
       const dv = c.v - (o.v || 0), t = d <= 0 ? 0 : dv > 0.5 ? d / dv : 99; if (t > 3.5) continue;
       const passa = Math.abs(o.x - x), meio = (o.x - c.x) * (o.x - x) < 0; // meio: teria que atravessar a frente dele
