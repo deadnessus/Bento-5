@@ -1,10 +1,11 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Estúdio dos carros</title>
-<style>@font-face{font-family:Overpass;font-weight:800;src:url(../fonts/overpass-800.woff2)}@font-face{font-family:Overpass;font-weight:900;src:url(../fonts/overpass-900.woff2)}body{margin:0;background:#222}canvas{display:block}</style>
-<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><base href="../"><title>Estúdio dos carros</title>
+<style>@font-face{font-family:Overpass;font-weight:800;src:url(fonts/overpass-800.woff2)}@font-face{font-family:Overpass;font-weight:900;src:url(fonts/overpass-900.woff2)}body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/loaders/GLTFLoader.js":"./vendor/three/GLTFLoader.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { U, criarRuido } from '../src/materiais.js';
-import { criarFrotas, MODELOS } from '../src/carros.js';
+import { U, criarRuido } from './src/materiais.js';
+import { criarFrotas, MODELOS, RODAS_GRANDES } from './src/carros.js';
+import { carregarModelos, PINTURA, VIDRO_ESCURO } from './src/modelo.js';
 const q = new URLSearchParams(location.search), nome = q.get('carro') || 'esporte';
 await Promise.all([document.fonts.load('800 20px Overpass'), document.fonts.load('900 20px Overpass')]);
 const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1; document.body.append(r.domElement);
@@ -15,13 +16,15 @@ cx(6, .2, 12, 0, 7, 0, 7); cx(.2, 3, 10, 9, 3, 0, 4); cx(.2, 3, 10, -9, 3, 0, 4)
 cena.environment = new THREE.PMREMGenerator(r).fromScene(amb, .03).texture;
 let a = 7; U.uRuido.value = criarRuido(() => (a = (a * 16807) % 2147483647) / 2147483647); U.uPoste.value.set(0, 0, 0);
 const chao = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x33363c, roughness: .6 })); chao.rotation.x = -Math.PI / 2; cena.add(chao);
-const F = criarFrotas(), f = F[nome], M = new THREE.Matrix4(); cena.add(f.mesh, F.rodas.mesh);
-f.zerar(); f.por(M.identity(), new THREE.Color(q.get('cor') || '#c8102e'), .1, 1, 1, .4); f.pronto(); F.rodas.zerar();
-const md = MODELOS[nome]; if (md && nome !== 'seda' && nome !== 'suv') md.eixos.forEach((z, e) => { for (const l of [1, -1]) { M.compose(new THREE.Vector3(l * md.bitola[e], md.roda[e], z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, l < 0 ? Math.PI : 0, 0)), new THREE.Vector3(md.larguraRoda[e], md.roda[e], md.roda[e])); F.rodas.por(M, new THREE.Color(1, 1, 1)); } });
-F.rodas.pronto();
-const cam = new THREE.PerspectiveCamera(30, innerWidth / 2 / (innerHeight / 2), .1, 100), D = { onibus: 2.3, caminhao: 2.3, tanque: 2.2, tambor: 0.3, cone: 0.28, cavalete: 0.45, estilhaco: 0.25 }[nome] || 1;
+const F = criarFrotas(await carregarModelos(), PINTURA, VIDRO_ESCURO), f = F[nome], M = new THREE.Matrix4(), BR = new THREE.Color(1, 1, 1), FR = nome === 'esporte' ? F.rodasE : F.rodas, todas = [f, FR, FR.pincas].filter(Boolean);
+for (const k of todas) { cena.add(k.mesh, ...(k.partes || []).map((p) => p.mesh)); k.zerar(); }
+f.por(M.identity(), new THREE.Color(q.get('cor') || '#bb1a0d'), Number(q.get('freio') ?? .1), 1, 1, .4);
+const md = MODELOS[nome] || RODAS_GRANDES[nome]; if (md) md.eixos.forEach((z, e) => { for (const l of [1, -1]) { M.compose(new THREE.Vector3(l * md.bitola[e], md.roda[e], z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, l < 0 ? Math.PI : 0, 0)), new THREE.Vector3(md.larguraRoda[e], md.roda[e], md.roda[e])); FR.por(M, BR); FR.pincas?.por(M, BR); } });
+todas.forEach((k) => k.pronto());
+const cam = new THREE.PerspectiveCamera(19, innerWidth / 2 / (innerHeight / 2), .1, 100), D = { onibus: 2.6, caminhao: 2.3, tanque: 2.2, tambor: 0.3, cone: 0.28, cavalete: 0.45, estilhaco: 0.25 }[nome] || 1;
+if (f.partes) cam.layers.set(3); cam.layers.enable(0); // camada 3: o desenho detalhado, de perto
 r.setScissorTest(true); const W = innerWidth / 2, H = innerHeight / 2;
 [[5.5, 2.6, 7.5], [-6, 2.0, -7], [9.5, 1.6, .2], [0.01, 2.6, 9]].forEach(([x, y, z], i) => { cam.position.set(x * D, y * D, z * D); cam.lookAt(0, .55 * D, 0); r.setViewport((i % 2) * W, (i < 2 ? 1 : 0) * H, W, H); r.setScissor((i % 2) * W, (i < 2 ? 1 : 0) * H, W, H); r.render(cena, cam); });
 if (q.has('desenho')) { document.body.innerHTML = ''; document.body.append(f.pinceis.c); f.pinceis.c.style.width = '100%'; }
-document.title = 'pronto ' + f.mesh.geometry.index.count / 3; window.pronto = true;
+document.title = `pronto ${(f.partes ? f.perto.reduce((a, p) => a + p.mesh.geometry.index.count, 0) : f.mesh.geometry.index.count) / 3}`; window.pronto = true;
 </script></html>

@@ -6,7 +6,7 @@
 <title>Reta Final</title>
 <meta name="description" content="Jogo 3D de carro com dois modos: fuja da polícia numa avenida à beira-mar ou corra por várias ruas contra até 15 pilotos, com caixas secretas e jogo online por código.">
 <meta name="claude:search" content="Jogo 3D de carro de fuga da polícia. A pessoa acelera numa avenida reta à beira-mar, à noite, desvia do trânsito e dos bloqueios e vê por quanto tempo aguenta antes de ser pega. Rua molhada com reflexo, letreiros de neon, postes e sirenes na névoa. Parecido com jogos de perseguição e corrida sem fim.">
-<meta name="theme-color" content="#0a0f1d">
+<meta name="theme-color" content="#0b0d10">
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/loaders/GLTFLoader.js":"./vendor/three/GLTFLoader.min.js"}}</script>
 </head>
@@ -14,16 +14,16 @@
 <canvas id="tela" aria-label="Jogo de fuga em 3D"></canvas>
 
 <div id="hud" aria-hidden="true">
-  <div id="relogio"><small id="rotulo-tempo">Seu tempo</small><b id="tempo"><i>0</i>:<i>0</i><i>0</i>,<i>0</i></b><span id="pena-hud"></span><span id="km-hud"></span><span id="melhor-hud"></span><span id="setores"></span></div>
+  <div id="relogio"><b id="tempo">00:00.00</b><span id="fps">60 FPS</span><span id="pena-hud"></span><span id="km-hud"></span><span id="melhor-hud"></span><span id="setores"></span></div>
   <div id="espelho"></div>
-  <div id="cerco"><span id="policia-hud">Polícia</span><canvas id="mapa"></canvas></div>
-  <div id="lugar"><b><span id="lugar-n">1</span><small id="lugar-de">/8</small></b><i></i><b><small>LAP </small><span id="volta-n">1</span><small id="volta-de">/3</small></b></div>
+  <div id="cerco"><span id="policia-hud">Polícia</span><div id="nivel"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <canvas id="mapa"></canvas>
+  <div id="lugar"><b id="lugar-n">1 / 8</b><small id="volta-n">LAP 1 / 3</small></div>
   <div id="luzes"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="alerta" role="status"></div>
-  <svg id="telemetria" viewBox="0 0 480 152"></svg>
+  <svg id="telemetria" viewBox="0 0 480 148"></svg>
   <svg id="circuito" viewBox="0 0 200 200"></svg>
 </div>
-<div id="nivel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <button id="btn-camera" type="button" aria-label="Trocar a câmera"><svg viewBox="0 0 24 24"><path d="M3 7h9a2 2 0 0 1 2 2v1.6L20 7v10l-6-3.6V15a2 2 0 0 1-2 2H3z"/></svg></button>
 <button id="btn-item" type="button" aria-label="Usar o item"><span id="item-icone"></span><b id="item-nome"></b><kbd>F</kbd></button>
 <button id="btn-pausar" type="button" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg></button>
@@ -39,7 +39,8 @@
 </div>
 
 <section id="tela-menu" class="cartaz">
-  <h1><span>Reta <br>Final</span><svg viewBox="0 0 40 90" aria-hidden="true"><path d="M20 2 38 26H26v62H14V26H2z"/></svg></h1>
+  <h1>Reta Final</h1>
+  <svg id="giro-titulo" viewBox="0 0 320 12" preserveAspectRatio="none" aria-hidden="true"></svg>
   <p>Se a polícia encostar, acabou. Desvie das viaturas, dos carros e das explosões. Quanto mais longe você for, mais rápida ela fica.</p>
   <button id="btn-fugir" class="amarelo" type="button" disabled>Carregando…</button>
   <button id="btn-corrida" class="xadrez" type="button" disabled>Corrida</button>
@@ -148,7 +149,7 @@
     <li><span>Gotas na tela<small>aparecem quando chove</small></span><button data-efeito="gotas" type="button" role="switch"></button></li>
     <li><span>Correção de cor<small id="nome-filtro"></small></span><button data-efeito="cor" type="button" role="switch"></button></li>
   </ul>
-  <div class="opcoes" role="group" aria-label="Filtro de cor"><button data-filtro="cinema" type="button">Cinema</button><button data-filtro="neon" type="button">Neon</button><button data-filtro="filme" type="button">Filme antigo</button></div>
+  <div class="opcoes" role="group" aria-label="Filtro de cor"><button data-filtro="cinema" type="button">Natural</button><button data-filtro="neon" type="button">Neon</button><button data-filtro="filme" type="button">Filme antigo</button></div>
   <p id="contagem"></p>
   <button id="btn-graficos-pronto" class="amarelo" type="button">Pronto</button>
 </section>

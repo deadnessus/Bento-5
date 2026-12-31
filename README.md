@@ -58,11 +58,11 @@ No menu **Carro** dá para escolher o câmbio (automático ou manual), a traçã
 - desgaste e temperatura dos pneus, e freio que cansa quando esquenta demais;
 - asfalto que ganha borracha onde os carros passam, e barreiras (guard-rail e pneus) que cedem e amassam.
 
-### O modelo do carro
+### Os modelos dos carros
 
-O carro fica em `modelos/carro.glb`, lido com o `GLTFLoader` (`src/modelo.js`). Ele foi feito para este jogo pelo `ferramentas/fazer-carro.mjs`. Para usar outro carro, troque o arquivo por um `.glb` com o mesmo nome: o jogo procura as 4 rodas, os vidros, as lanternas e a lataria pelo nome das peças e dos materiais (a lista está no começo do `src/modelo.js`), aplica a pintura com verniz e faz as rodas girarem e esterçarem. Se o arquivo não abrir, o jogo usa um carro simples.
+O seu carro fica em `modelos/carro.glb` (um cupê vermelho de duas portas, desenhado a partir da foto de referência que o dono mandou); a viatura, o sedã e o SUV, em `policia.glb`, `seda.glb` e `suv.glb`. Todos são lidos com o `GLTFLoader` (`src/modelo.js`) e foram feitos para este jogo pelo `ferramentas/fazer-carro.mjs` (`node ferramentas/fazer-carro.mjs` refaz os quatro; `... esporte`, só o seu). Para ver um carro de perto, abra `ferramentas/estudio.html?carro=esporte` (ou `policia`, `seda`, `suv`, `onibus`, `caminhao`) no servidor local. Para usar outro carro, troque o arquivo por um `.glb` com o mesmo nome: o jogo procura as 4 rodas, os vidros, as lanternas e a lataria pelo nome das peças e dos materiais (a lista está no começo do `src/modelo.js`), aplica a pintura com verniz e faz as rodas girarem e esterçarem. Se o arquivo não abrir, o jogo usa um carro simples.
 
-A página de teste do Claude não serve arquivos `.glb`. Lá o jogo lê `modelos/carro.txt`, que é o mesmo arquivo em texto (`base64 -w0 modelos/carro.glb > modelos/carro.txt`). Ele não vai para o repositório nem para o site.
+A página de teste do Claude não serve arquivos `.glb`. Lá o jogo lê `modelos/carro.txt`, que é o mesmo arquivo em texto (`base64 -w0 modelos/carro.glb > modelos/carro.txt`), e o mesmo vale para os outros três. Os `.txt` não vão para o repositório nem para o site.
 
 Na fuga a rua é uma reta, então o que é de circuito foi adaptado: a chicane é feita de cones, o "traçado ideal" das viaturas é o caminho entre os carros (elas olham à frente, freiam antes e passam pelo vão), e o painel mostra o tempo de cada quilômetro no lugar do tempo da volta.
 
@@ -79,6 +79,7 @@ Tudo pode ser ligado e desligado no menu **Gráficos**, com o jogo aparecendo at
 - **Luz volumétrica**: cones de luz dos postes, dos faróis e do helicóptero na névoa.
 - **Fim de tarde (Golden Hour)**: céu em gradiente com nuvens, névoa exponencial (`FogExp2`) da cor do horizonte, sol baixo com sombra comprida e macia, luz do céu (`HemisphereLight`) nas partes de sombra e tom de cinema (`ACESFilmicToneMapping`, exposição 1.1). O motor de luz é do próprio jogo (`src/materiais.js` e `src/sombras.js`): a conta da sombra macia é a mesma ideia do `PCFSoftShadowMap`, mas serve também aos postes e faróis.
 - **Cenário** (`src/cenario.js`): zebras em relevo, guard-rail, alambrado, arquibancada com torcida, árvores, grama 3D, pórticos, semáforo de 5 luzes e placas de 300, 200 e 100 m antes das curvas. As marcas dos anúncios são inventadas.
+- **Lataria e vidros**: tinta metálica com verniz que reflete a rua passando (prédios, zebra, areia e palmeiras), vidro fumê que reflete o céu, e lentes claras nos faróis e nas lanternas.
 - **Carro**: discos de freio em brasa, calor do escapamento, lanternas de LED mais fortes na freada, suspensão que mergulha e sombra de contato.
 - **Desfoque de movimento** nas bordas da tela e **gotas na tela** quando chove.
 - **Correção de cor**: três filtros (Cinema, Neon e Filme antigo).
@@ -127,5 +128,5 @@ Para publicar no site, copie `index.html`, `style.css`, `src/`, `vendor/`, `font
 
 - [three.js](https://threejs.org) 0.187.0, licença MIT (`vendor/three/`)
 - Texturas do [Poly Haven](https://polyhaven.com), CC0: asphalt_pit_lane, concrete_pavement, painted_plaster_wall, palm_tree_bark e coast_sand_04
-- Fonte Overpass, licença OFL (`fonts/`)
+- Fontes Overpass (placas e letreiros da rua) e Roboto (menu e painel), licença OFL (`fonts/`)
 - Carros, prédios, letreiros e sons: feitos pelo código deste jogo

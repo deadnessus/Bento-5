@@ -98,10 +98,38 @@ float sombraFarol(int i, vec3 p, float n){
 /** A cor do céu no fim de tarde (Golden Hour), sem nuvens. O céu e a névoa usam a mesma conta: por isso o longe some na cor do horizonte. */
 export const GLSL_TARDE = /* glsl */`
 vec3 tarde(vec3 d, vec3 s){
-  float y=max(d.y,0.), m=max(dot(normalize(vec3(d.x,y*.45,d.z)),normalize(vec3(s.x,s.y*.45,s.z))),0.), p=pow(m,3.);
-  vec3 alto=mix(vec3(.20,.30,.50),vec3(.075,.150,.36),smoothstep(.12,.85,y)), meio=mix(vec3(.66,.40,.42),vec3(1.10,.62,.36),p), chao=mix(vec3(.84,.46,.36),vec3(2.05,1.02,.36),p);
-  vec3 c=mix(alto,meio,exp(-y*4.6)); c=mix(c,chao,exp(-y*12.)*.92); return c+vec3(1.5,.74,.26)*pow(m,18.)*.50*exp(-y*1.5);
+  float y=max(d.y,0.), m=max(dot(normalize(vec3(d.x,y*.45,d.z)),normalize(vec3(s.x,s.y*.45,s.z))),0.), p=pow(m,5.);
+  vec3 alto=mix(vec3(.42,.50,.63),vec3(.20,.29,.47),smoothstep(.16,.90,y)), meio=mix(vec3(.60,.53,.48),vec3(1.06,.62,.30),p), chao=mix(vec3(.84,.56,.35),vec3(1.70,.84,.25),p);
+  vec3 c=mix(alto,meio,exp(-y*7.5)); c=mix(c,chao,exp(-y*11.)*.92); return c+vec3(1.9,.98,.26)*pow(m,30.)*.42*exp(-y*3.2);
 }`;
+
+/** O que a lataria e os vidros refletem em volta: prédios com janelas, zebra, mureta, areia e palmeiras, no lugar certo da rua. Por isso
+ *  o reflexo corre pela pintura quando o carro anda. É uma conta só, sem desenhar a cena outra vez.
+ *  p: o ponto do carro; r: para onde o reflexo aponta; borra: 0 no verniz (nítido) e 1 na tinta metálica (macio). alfa: quanto disso tapa o céu. */
+export const GLSL_ESPELHO = /* glsl */`
+vec4 ruaNoEspelho(vec3 p, vec3 r, float borra){
+  float lado=r.x<0.?-1.:1., rx=max(abs(r.x),1e-3), px=p.x*lado, L=largo(p.z), foge=length(fwidth(r))+borra*.22, orla=lado<0.?solAqui(vec3(0.,0.,p.z)):0.;
+  vec3 longe=mix(vec3(.050,.040,.050),tarde(normalize(vec3(r.x,.03,r.z)),uSolD),uSol), luzSol=uSolC*max(0.,-uSolD.x*lado)*.13, cor; float cobre=0.;
+  // para baixo: asfalto, zebra, calçada e, na orla, a areia
+  float ch=smoothstep(foge*.5+.004,-foge*.5-.004,r.y); if (ch>0.) {
+    float t=p.y/max(-r.y,.012), x=px+rx*t, z=p.z+r.z*t, w=foge*t+.02; vec3 rua=vec3(.034,.033,.036)*(.35+1.5*uSol)+uPoste*.030;
+    float zeb=smoothstep(7.15+L-w,7.15+L+w,x)*smoothstep(7.75+L+w,7.75+L-w,x), li=smoothstep(-w,w,sin(z*3.1416))*(1.-smoothstep(.6,1.6,w))+.5*smoothstep(.6,1.6,w), cal=smoothstep(7.75+L-w,7.75+L+w,x);
+    vec3 fora=mix(vec3(.20,.17,.15),vec3(.62,.47,.30),orla)*(.12+uSol)+uPoste*.09; rua=mix(rua,fora,cal); rua=mix(rua,mix(vec3(.42,.035,.03),vec3(.55,.50,.46),li)*(.12+uSol)+uPoste*.08,zeb);
+    cor=mix(rua,longe,1.-exp(-t*t*2.5e-5-t*.002)); cobre=1.; }
+  // para cima: a fachada dos prédios (na orla, as palmeiras contra o céu)
+  if (ch<1.) { vec3 c2=vec3(0.); float a2=0.; {
+    float D=15.2+L-px, t=D/rx, y=p.y+r.y*t, z=p.z+r.z*t, w=foge*t+.05, cel=floor(z/19.+lado*5.), h=(24.+26.*h11(cel+3.7))*(1.-orla), topo=smoothstep(h+w,h-w,y);
+    if (orla<.99 && topo>0.) {
+      vec2 g=vec2(z/3.3,(y-4.6)/3.1), q=fract(g), e=vec2(w)/vec2(3.3,3.1); vec3 s=h23(floor(g)+lado*31.); float nit=1.-smoothstep(.55,1.7,w);
+      float jan=smoothstep(.20-e.x,.20+e.x,q.x)*smoothstep(.80+e.x,.80-e.x,q.x)*smoothstep(.24-e.y,.24+e.y,q.y)*smoothstep(.82+e.y,.82-e.y,q.y); jan=mix(.34,jan,nit);
+      vec3 par=(vec3(.40,.33,.28)*(.75+.5*h11(cel)))*(vec3(.40,.38,.44)*uSol+luzSol+.05)+uPoste*.035*exp(-max(y-4.,0.)*.09), jl=mix(vec3(.10,.13,.20)*uSol+.01, vec3(1.15,.72,.38)*mix(.85,.55,uSol), mix(.42,step(s.x,.42),nit));
+      c2=mix(par,jl,jan); float loja=smoothstep(4.4+w,4.4-w,y), ab=step(.34,h11(floor(z/6.2)+lado*9.)); vec3 lc=mix(vec3(.10),mix(vec3(1.2,.78,.46),h23(vec2(floor(z/6.2),2.)),.45)*mix(1.,.6,uSol),mix(.6,ab,nit)); c2=mix(c2,lc,loja*.85); a2=topo; }
+    if (orla>.01) { float tp=(11.5+L-px)/rx, yp=p.y+r.y*tp, zp=p.z+r.z*tp, wp=foge*tp+.05, d=abs(fract(zp/12.)-.5)*12., tr=smoothstep(.22+wp,.22-wp,d)*step(yp,8.)*min(1.,.45/wp), co=smoothstep(2.6+wp,1.2,length(vec2(d,(yp-8.2)*1.5)))*.8; vec3 vd=mix(vec3(.09,.07,.05),vec3(.05,.07,.035),co)*(.15+uSol); float a=orla*max(tr,co); c2=mix(c2,vd,a); a2=max(a2,a); }
+    { float tm=(8.5+L-px)/rx, ym=p.y+r.y*tm, wm=foge*tm+.02, m=smoothstep(.42-wm,.42+wm,ym)*smoothstep(.86+wm,.86-wm,ym); c2=mix(c2,vec3(.26,.26,.28)*(.1+uSol)+luzSol*.5+uPoste*.10,m); a2=max(a2,m); }
+    float nev=1.-exp(-t*t*7.0e-6-t*.0012); c2=mix(c2,longe,nev); } cor=mix(c2,cor,ch); cobre=mix(a2,1.,ch); }
+  return vec4(cor,cobre);
+}
+`;
 
 export const GLSL_SOMBRA_SOL = /* glsl */`uniform vec4 uSolR;
 // Sombra macia do sol: várias leituras em volta do ponto, em espiral, giradas a cada pixel para não formar degraus.
@@ -175,6 +203,9 @@ const LUZES = /* glsl */`
     }
   }
   for (int i=0; i<${NPL}; i++) {
+    #ifdef SEM_PL0
+    if (i==0) continue;
+    #endif
     vec3 L = uPL[i].xyz - pos_; float d2 = dot(L,L), r = uPL[i].w;
     if (d2 < r*r) { float q = 1.-d2/(r*r); ACENDE(L, uPLc[i]*(q*q/(d2+.6))) }
   }
@@ -217,6 +248,7 @@ export function iluminar(mat, t = {}) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${t.fBrilho || ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${t.fMat || ''}`)
       .replace('#include <lights_fragment_begin>', VISTA)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${t.fEspelho || ''}`)
       .replace('#include <lights_fragment_end>', LUZES)
       .replace('#include <opaque_fragment>', `${t.fFim || ''}\n#include <opaque_fragment>`);
     sh.fragmentShader = f;

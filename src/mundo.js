@@ -37,7 +37,7 @@ function materialRua(T) {
       float perto = 1.-smoothstep(30.,120.,length(vViewPosition));
       // remendos e trilhas de pneu
       float trilha = exp(-pow((abs(mod(max(lx,0.),uLarg.z)-uLarg.z*.5)-.78)/.34,2.));
-      float bor_ = trilho(vMundo.x<0.?-bx:bx); asf *= 2.6*mix(1.,.84,trilha)*(.82+.36*ru.g)*mix(1.,.62,max(0.,bor_)*(.75+.5*ru.g)); // onde passa muito carro, a borracha escurece
+      float bor_ = trilho(vMundo.x<0.?-bx:bx); asf = mix(vec3(dot(asf,vec3(.33))),asf,.75)*vec3(1.0,1.07,1.0)*2.5*mix(1.,.80,trilha)*(.84+.32*ru.g)*mix(1.,.62,max(0.,bor_)*(.75+.5*ru.g)); // onde passa muito carro, a borracha escurece
       { float pd=step(.90-.10*max(0.,-bor_),texture2D(uRuido,q*1.7).b)*max(0.,-bor_)*perto; asf=mix(asf,vec3(.30,.27,.23)*(.6+.8*ru2.g),pd*.75); } // fora do traçado junta pedrisco
       float seco_ = 1.-uMolhado, brea_=0., mancha_=0.; // detalhes do asfalto: emendas, remendos, rachaduras com piche e óleo de motor. A conta se repete a cada 12 quarteirões, junto com a cidade
       if (perto>.01) { float fa=floor(max(lx,0.)/uLarg.z)+(vMundo.x<0.?17.:3.), cz=mod(floor(-q.y/24.)+uLugar.y*6.,72.); vec3 hr=h23(vec2(fa,cz+.5)); vec2 lc=vec2(mod(max(lx,0.),uLarg.z)-uLarg.z*.5,fract(-q.y/24.)*24.-12.), wq=fwidth(q)+.004;
@@ -47,7 +47,7 @@ function materialRua(T) {
         asf=mix(asf,vec3(.010,.010,.011),brea_*.85*perto); vec3 ho=h23(vec2(fa+40.,mod(floor(-q.y/9.)+uLugar.y*16.,192.))); if (ho.x>.62 && lx<uLarg.y) { vec2 lo=vec2(lc.x-(ho.y-.5)*.9,fract(-q.y/9.)*9.-4.5-(ho.z-.5)*5.); mancha_=smoothstep(1.,.35,length(lo*vec2(1.,.72))/(.22+.42*ho.z)+(texture2D(uRuido,q*.8).a-.5)*1.1)*perto; asf*=1.-.62*mancha_; } } // pingos de óleo no meio da faixa
       // água: poças nos lugares baixos e película molhada no resto
       float baixo = ru.r*.62+ru2.g*.38 + .10*smoothstep(5.6,8.3,bx);
-      poca_ = smoothstep(.545,.60,baixo-(1.-uMolhado)*.105); agua_ = max(mix(.62,1.,smoothstep(.36,.55,baixo))*uMolhado, poca_); // seco, sobram só as poças fundas
+      poca_ = smoothstep(.545,.60,baixo-(1.-uMolhado)*.105)*smoothstep(.22,.45,uMolhado); agua_ = max(mix(.62,1.,smoothstep(.36,.55,baixo))*uMolhado, poca_); // seco, sobram só as poças fundas
       // pintura das faixas, gasta
       float gasto = smoothstep(.25,.62,ru2.a*.55+rel.b*.5+.12);
       float tr = 0.; float dz = mod(-q.y,12.); float wz = fwidth(q.y)+.01;
@@ -309,17 +309,17 @@ function ceu() {
         float ms=max(dot(d,uSolD),0.), pm=pow(ms,3.); vec3 ps=tarde(d,uSolD);
         if (uSol>.01) { // duas camadas de nuvens: véu fino e alto, e nuvens cheias mais baixas; a borda virada para o sol acende
           vec2 s2=normalize(uSolD.xz)*.055; vec2 a1=q*vec2(.050,.016)+uTempo*.0005; float fio=smoothstep(.46,.86,texture2D(uRuido,a1).r*.55+texture2D(uRuido,a1*3.1+.3).g*.45)*smoothstep(.05,.30,yy);
-          ps=mix(ps,mix(vec3(.92,.60,.56),vec3(2.3,1.25,.62),pm),fio*.55);
-          vec2 b1=q*.060-uTempo*.0011; float n0=texture2D(uRuido,b1).r*.62+texture2D(uRuido,b1*2.7+.4).g*.38, n1=texture2D(uRuido,b1+s2).r*.62+texture2D(uRuido,(b1+s2)*2.7+.4).g*.38, li=.53-.30*uChuva, ch=smoothstep(li,li+.15,n0)*smoothstep(.015,.10,yy), bo=clamp((n0-n1)*5.5+.5,0.,1.);
-          vec3 nb=mix(mix(vec3(.34,.26,.36),vec3(.62,.38,.36),pm),mix(vec3(1.05,.62,.52),vec3(3.0,1.55,.62),pm),bo*bo)*mix(1.,.72,smoothstep(li+.12,li+.32,n0)); ps=mix(ps,nb,ch*.86); nu=max(nu*.4,ch); }
-        ps+=vec3(2.6,1.5,.6)*pow(ms,220.); ps=mix(ps,vec3(.23,.23,.27),uChuva*.7); float dsol=smoothstep(.99885,.99925,dot(d,uSolD));
+          ps=mix(ps,mix(vec3(.78,.67,.60),vec3(1.8,1.12,.58),pm),fio*.38);
+          vec2 b1=q*.060-uTempo*.0011; float n0=texture2D(uRuido,b1).r*.62+texture2D(uRuido,b1*2.7+.4).g*.38, n1=texture2D(uRuido,b1+s2).r*.62+texture2D(uRuido,(b1+s2)*2.7+.4).g*.38, li=.60-.37*uChuva, ch=smoothstep(li,li+.15,n0)*smoothstep(.015,.10,yy), bo=clamp((n0-n1)*5.5+.5,0.,1.);
+          vec3 nb=mix(mix(vec3(.38,.35,.37),vec3(.66,.45,.33),pm),mix(vec3(.84,.64,.51),vec3(2.1,1.22,.56),pm),bo*bo)*mix(1.,.72,smoothstep(li+.12,li+.32,n0)); ps=mix(ps,nb,ch*mix(.58,.86,uChuva)); nu=max(nu*.4,ch); }
+        ps+=vec3(3.0,2.1,1.0)*pow(ms,190.); ps=mix(ps,vec3(.23,.23,.27),uChuva*.7); float dsol=smoothstep(.99885,.99925,dot(d,uSolD));
         c=mix(c,mix(vec3(.028,.036,.062),vec3(.34,.13,.10),exp(-yy*6.)*(.2+.8*fim)),nu*.8);
         vec2 g=vec2(a*70.,y*90.); vec2 ce=floor(g); float s=h(ce); vec2 ff=fract(g)-.5; c+=vec3(.8,.9,1.)*step(.975,s)*smoothstep(.16,.0,length(ff))*(1.-nu)*smoothstep(.10,.4,yy)*(.5+.5*sin(uTempo*2.+s*90.))*1.1*(1.-uChuva); c*=1.-.35*uChuva;
         vec3 L=normalize(vec3(-.46,.34,-.82)); float m=dot(d,L); float disco=smoothstep(.99945,.99955,m); c+=vec3(.95,.93,.84)*disco*(1.7-.8*texture2D(uRuido,d.xy*4.).r)+vec3(.35,.42,.55)*pow(max(m,0.),420.)*.55+vec3(.10,.14,.22)*pow(max(m,0.),30.)*.5; c=mix(c,ps,uSol)+vec3(34.,17.,6.)*dsol*uSol*(1.-uChuva)*(1.-nu*.8);
         // morros da baía, com luzinhas
         float m2=max(max(morro(a,-.62,.34,.085,2.2),morro(a,.55,.42,.10,2.)),max(morro(a,1.4,.6,.13,2.),morro(a,-2.6,.9,.12,2.)))+.006*texture2D(uRuido,vec2(a*1.6,.3)).r;
         float m1=max(max(morro(a,-.205,.085,.135,3.4),morro(a,-.34,.10,.062,2.6)),max(morro(a,.22,.15,.075,2.4),morro(a,.95,.28,.09,2.2)))+.004*texture2D(uRuido,vec2(a*3.,.7)).r;
-        c=mix(c,mix(vec3(.050,.045,.075),mix(tarde(vec3(d.x,.03,d.z),uSolD),vec3(.30,.20,.26),.42)*.80,uSol),smoothstep(m2+.0015,m2-.0015,y)); c=mix(c,mix(vec3(.018,.020,.036),mix(tarde(vec3(d.x,.03,d.z),uSolD),vec3(.16,.12,.17),.72)*.70,uSol),smoothstep(m1+.0012,m1-.0012,y));
+        c=mix(c,mix(vec3(.050,.045,.075),mix(tarde(vec3(d.x,.03,d.z),uSolD),vec3(.42,.36,.33),.45)*.80,uSol),smoothstep(m2+.0015,m2-.0015,y)); c=mix(c,mix(vec3(.018,.020,.036),mix(tarde(vec3(d.x,.03,d.z),uSolD),vec3(.20,.18,.15),.66)*.74,uSol),smoothstep(m1+.0012,m1-.0012,y));
         vec2 k=vec2(a*230.,y*230.); float r=h(floor(k)+7.); float pe=smoothstep(m1*.62+.012,0.,y)*step(y,max(m1,.02)); c+=mix(vec3(1.,.62,.28),vec3(.7,.85,1.),h(floor(k)+2.))*step(.80,r)*smoothstep(.42,.1,length(fract(k)-.5))*pe*1.3*(1.-.7*uSol);
         if (y<0.) c=mix(c,mix(vec3(.02,.022,.035),tarde(vec3(d.x,.0,d.z),uSolD)*.8,uSol),smoothstep(0.,-.03,y));
         gl_FragColor=vec4(c,1.); }`,
@@ -478,7 +478,7 @@ export class Mundo {
     const mar = new THREE.PlaneGeometry(1400, 1600, 1, 200); mar.rotateX(-Math.PI / 2); mar.translate(-740, -0.72, -300); this.mar = new THREE.Mesh(mar, materialMar()); cena.add(this.mar);
     const canal = new THREE.PlaneGeometry(380, PONTE.canal * 2); canal.rotateX(-Math.PI / 2); canal.translate(150, -0.72, 0); const gp = geometriaPonte(), mp = materialPonte(T); this.pontes = [0, 1].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(canal, this.mar.material), new THREE.Mesh(gp, mp)); cena.add(g); return g; });
     const terra = new THREE.PlaneGeometry(700, 1200, 1, 240); terra.rotateX(-Math.PI / 2); terra.translate(365, 0.0, -400); cena.add(new THREE.Mesh(terra, iluminar(new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.9 }), { chave: 'terra', alarga: 'vec3(uCurvaI.y>.5?min(vMundo.x+largo(vMundo.z),118.):vMundo.x+sign(vMundo.x)*largo(vMundo.z), vMundo.yz)', fCor: `if (abs(ateAPonte(vMundo.z))<${PONTE.canal.toFixed(1)}) discard;` })));
-    this.ceu = ceu(); cena.add(this.ceu); this.hemi = new THREE.HemisphereLight(0x9fb4ff, 0x9a5a34, 0); cena.add(this.hemi); // céu azulado por cima e chão quente por baixo, para clarear as sombras do fim de tarde
+    this.ceu = ceu(); cena.add(this.ceu); this.hemi = new THREE.HemisphereLight(0xc4d2ee, 0x9a7a5c, 0); cena.add(this.hemi); // céu azulado por cima e chão quente por baixo, para clarear as sombras do fim de tarde
 
     const sorte = sorteador(99), cubo = new THREE.BoxGeometry(1, 1, 1), folha = texturaFolha(), mPeca = materialPeca(T); this.folha = folha[0]; this.placas = new Placas();
     this.L = {
