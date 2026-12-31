@@ -79,8 +79,10 @@ Tudo pode ser ligado e desligado no menu **Gráficos**, com o jogo aparecendo at
 - **Luz volumétrica**: cones de luz dos postes, dos faróis e do helicóptero na névoa.
 - **Fim de tarde (Golden Hour)**: céu em gradiente com nuvens, névoa exponencial (`FogExp2`) da cor do horizonte, sol baixo com sombra comprida e macia, luz do céu (`HemisphereLight`) nas partes de sombra e tom de cinema (`ACESFilmicToneMapping`, exposição 1.1). O motor de luz é do próprio jogo (`src/materiais.js` e `src/sombras.js`): a conta da sombra macia é a mesma ideia do `PCFSoftShadowMap`, mas serve também aos postes e faróis.
 - **Cenário** (`src/cenario.js`): zebras em relevo, guard-rail, alambrado, arquibancada com torcida, árvores, grama 3D, pórticos, semáforo de 5 luzes e placas de 300, 200 e 100 m antes das curvas. As marcas dos anúncios são inventadas.
+- **Imagem firme**: a câmera só treme em batida, explosão, buraco e fora do asfalto. Não há efeito de ar quente (o dono pediu para tirar em 31/12/2026).
+- **Troca de qualidade sem tela preta**: no automático, o jogo baixa a nitidez sozinho se o aparelho for lento. Os efeitos das qualidades mais leves são preparados na abertura (`Render.aquecer`), e a tela só muda de tamanho no mesmo quadro em que é desenhada.
 - **Lataria e vidros**: tinta metálica com verniz que reflete a rua passando (prédios, zebra, areia e palmeiras), vidro fumê que reflete o céu, e lentes claras nos faróis e nas lanternas.
-- **Carro**: discos de freio em brasa, calor do escapamento, lanternas de LED mais fortes na freada, suspensão que mergulha e sombra de contato.
+- **Carro**: discos de freio em brasa, lanternas de LED mais fortes na freada, suspensão que mergulha e sombra de contato.
 - **Desfoque de movimento** nas bordas da tela e **gotas na tela** quando chove.
 - **Correção de cor**: três filtros (Cinema, Neon e Filme antigo).
 

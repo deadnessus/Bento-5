@@ -76,11 +76,15 @@ export class Render {
         if (uSolT.w>.01) { vec2 r=uSolT.xy-vUv; r*=min(1.,.75/max(length(r),.001)); float s=0.; for (int i=0;i<12;i++) { vec2 u=vUv+r*(float(i)+ig)/12.; if (max(abs(u.x-.5),abs(u.y-.5))<.5) s+=step(.99999,textureLod(tProf,u,0.).r)*(1.-float(i)/15.); } vec2 q=(vUv-uSolT.xy)*vec2(uSolT.z,1.); som+=vec3(1.,.74,.46)*uSolT.w*(s/12.)*exp(-dot(q,q)*2.6); }
         gl_FragColor=vec4(max(som,vec3(0.)),dist);
       }`, { NL: 8, NS: 3 });
+    // um material por qualidade, com as mesmas variáveis: assim trocar de qualidade no meio do jogo não faz a placa de vídeo parar para preparar o efeito
+    this.vols = Object.fromEntries(Object.entries(QUALIDADES).map(([n, q]) => [n, passe(this.mVol.uniforms, this.mVol.fragmentShader, { NL: q.lampadas, NS: q.amostras })])); this.mVol = this.vols.media;
     this.mComp = passe({ ...comum, tCena: { value: null }, tVol: { value: null }, uVolPx: { value: new THREE.Vector2() }, uVol: { value: 1 }, uPoste: U.uPoste, uSol: U.uSol, uSolD: U.uSolD, uGiro: U.uGiro, uChuva: U.uChuva, uNevoa: { value: 0.0042 }, uFog: { value: new THREE.Vector4(0.82, 0.68, 0.54, 0.0013) } }, `
       ${GLSL_TARDE}
+      // um ponto inválido (divisão por zero na placa de vídeo) viraria uma mancha preta na tela toda, porque o brilho o espalha
+      float limpo1(float v){ return v>0.?min(v,90.):0.; } vec3 limpo(vec3 c){ return vec3(limpo1(c.r),limpo1(c.g),limpo1(c.b)); }
       varying vec2 vUv; uniform sampler2D tCena, tVol, tProf; uniform vec4 uFog; uniform mat4 uInv; uniform vec3 uCam, uPoste; uniform vec2 uVolPx; uniform float uVol, uNevoa, uSol, uChuva, uGiro; uniform vec3 uSolD;
       void main(){
-        vec3 c=max(texture2D(tCena,vUv).rgb,vec3(0.)); float z=texture2D(tProf,vUv).r; vec4 w=uInv*vec4(vUv*2.-1.,z*2.-1.,1.); vec3 rd=w.xyz/w.w-uCam; float dist=length(rd); rd/=dist;
+        vec3 c=limpo(texture2D(tCena,vUv).rgb); float z=texture2D(tProf,vUv).r; vec4 w=uInv*vec4(vUv*2.-1.,z*2.-1.,1.); vec3 rd=w.xyz/w.w-uCam; float dist=length(rd); rd/=dist;
         // névoa mais densa perto do chão
         float ceu=step(.99999,z), dd=min(dist,700.); float a=uNevoa*(1.+.9*uChuva-.55*uSol)*exp(-uCam.y*.030), ry=rd.y*.030; float q=a*(abs(ry)>1e-4?(1.-exp(-ry*dd))/ry:dd); float T=exp(-q); T=mix(T,mix(T,1.,.45),ceu); { float qe=uFog.w*dd*exp(-uCam.y*.012)*mix(1.,.45,smoothstep(0.,.35,rd.y)); T=mix(T,mix(exp(-qe*qe-.0004*dd),1.,ceu),uSol*(1.-.6*uChuva)); } // no fim de tarde a névoa é exponencial ao quadrado (como o FogExp2) e tem a cor do horizonte
         float fr=exp(-pow(atan(rd.x,-rd.z)+uGiro,2.)*1.6); vec3 nev=mix(vec3(.020,.030,.055),vec3(.36,.125,.062),fr*exp(-max(rd.y,0.)*6.)*.62)+uPoste*.010;
@@ -89,9 +93,9 @@ export class Render {
         if (uVol>.01) { // aumenta o volume de luz sem borrar as bordas dos carros
           vec2 p=vUv*uVolPx-.5, f=fract(p), b=(floor(p)+.5)/uVolPx, e=1./uVolPx; vec3 s=vec3(0.); float tw=0.; float ref=min(dist,420.);
           for (int i=0;i<16;i++) { vec2 o=vec2(float(i&3),float(i>>2))-1.; vec4 v=texture2D(tVol,b+o*e); vec2 q2=abs(o-f)/2.; float wb=max(0.,1.-q2.x)*max(0.,1.-q2.y)+.002; wb/=.02+abs(v.a-ref)/(ref+1.); s+=v.rgb*wb; tw+=wb; }
-          c+=s/tw*uVol;
+          c+=limpo(s/tw)*uVol;
         }
-        gl_FragColor=vec4(min(c,vec3(90.)),1.);
+        gl_FragColor=vec4(limpo(c),1.);
       }`);
     this.mDesce = passe({ t: { value: null }, px: { value: new THREE.Vector2() }, uPrim: { value: 0 }, uLim: { value: 0.75 } }, `
       varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float uPrim, uLim; vec3 s(float x,float y){ vec3 c=texture2D(t,vUv+vec2(x,y)*px).rgb; if(uPrim>.5){ float l=max(c.r,max(c.g,c.b)); float k=max(l-uLim,0.); c*=k/(l+1e-4)/(1.+k*.055); } return c; }
@@ -100,10 +104,10 @@ export class Render {
       varying vec2 vUv; uniform sampler2D t, t2; uniform vec2 px; uniform float k; vec3 s(float x,float y){ return texture2D(t,vUv+vec2(x,y)*px).rgb; }
       void main(){ vec3 c=(s(-1.,1.)+s(1.,1.)+s(-1.,-1.)+s(1.,-1.))+2.*(s(0.,1.)+s(-1.,0.)+s(1.,0.)+s(0.,-1.))+4.*s(0.,0.); gl_FragColor=vec4(texture2D(t2,vUv).rgb+c/16.*k,1.); }`);
     this.mFim = passe({
-      t: { value: null }, tB: { value: null }, tE: { value: null }, uTempo: U.uTempo, uBrilho: { value: 1 }, uCor: { value: 1 }, uAspecto: { value: 1 }, uVel: { value: 0 }, uDano: { value: 0 }, uSirene: { value: new THREE.Vector2() }, uCinza: { value: 0 }, uCentro: { value: new THREE.Vector2(0.5, 0.5) }, uOnda: { value: new THREE.Vector4() }, uCalor: { value: new THREE.Vector4() },
+      t: { value: null }, tB: { value: null }, tE: { value: null }, uTempo: U.uTempo, uBrilho: { value: 1 }, uCor: { value: 1 }, uAspecto: { value: 1 }, uVel: { value: 0 }, uDano: { value: 0 }, uSirene: { value: new THREE.Vector2() }, uCinza: { value: 0 }, uCentro: { value: new THREE.Vector2(0.5, 0.5) },
       uGotas: { value: 0 }, uExp: { value: 1.1 }, uSomb: { value: new THREE.Vector3() }, uMeio: { value: new THREE.Vector3() }, uLuz: { value: new THREE.Vector3() }, uFrio: { value: new THREE.Vector3() }, uQuente: { value: new THREE.Vector3() }, uSC: { value: new THREE.Vector2() }, uBeira: { value: new THREE.Vector2(0.5, 0.02) }, uEsp: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() },
     }, `
-      varying vec2 vUv; uniform sampler2D t,tB,tE; uniform float uTempo,uBrilho,uCor,uAspecto,uVel,uDano,uExp,uCinza,uGotas; uniform vec2 uSirene,uSC,uPx,uCentro,uBeira; uniform vec3 uSomb,uMeio,uLuz,uFrio,uQuente; uniform vec4 uEsp, uOnda, uCalor;
+      varying vec2 vUv; uniform sampler2D t,tB,tE; uniform float uTempo,uBrilho,uCor,uAspecto,uVel,uDano,uExp,uCinza,uGotas; uniform vec2 uSirene,uSC,uPx,uCentro,uBeira; uniform vec3 uSomb,uMeio,uLuz,uFrio,uQuente; uniform vec4 uEsp;
       vec3 filme(vec3 c){ // curva ACES
         c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
       vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
@@ -114,7 +118,7 @@ export class Render {
       vec2 gotas(vec2 uv, float t, out float br){ br=0.; vec2 o=vec2(0.); for (int k=0;k<2;k++) { float e=k==0?9.:17.; vec2 g=uv*vec2(uAspecto,1.)*e; g.y+=t*(k==0?.10:.0)*e*.2; vec2 c=floor(g), f=fract(g)-.5; vec3 h=fract(sin(vec3(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3)),dot(c,vec2(419.2,371.9)))+float(k)*7.)*43758.5453);
           float vida=fract(t*(.10+.10*h.z)+h.x); vec2 d=f-(h.xy-.5)*.55; d.y*=d.y>0.?.70:1.05; float R=(.07+.17*h.z*h.z)*smoothstep(0.,.08,vida)*smoothstep(1.,.55,vida)*step(h.y,uGotas*.62); float r=length(d); if (R>.01 && r<R) { float q=r/R; o-=d/e*(1.-q*q)*2.6/vec2(uAspecto,1.); br+=smoothstep(.45,1.,q)*smoothstep(-.2,.9,-d.y/R)*.30+smoothstep(.22,0.,length(d/R-vec2(-.30,.42)))*.5; } } return o; }
       void main(){
-        vec2 U0=vUv; float gb=0.; if (uCalor.w>.01) { vec2 o=(vUv-uCalor.xy)*vec2(uAspecto,1.)/uCalor.z; o.y-=.55; float k=exp(-dot(o*vec2(1.,.62),o*vec2(1.,.62))*1.7)*uCalor.w; if (k>.02) { vec2 g=o*vec2(5.,3.6); float t=uTempo*7.; U0+=vec2(sin(g.y*2.1-t)+sin(g.y*3.7+g.x*2.3-t*1.6)*.6, sin(g.x*2.7+g.y*1.9-t*1.3))*k*uCalor.z*.018/vec2(uAspecto,1.); } } // ar quente do escapamento: a imagem treme if (uGotas>.01) U0+=gotas(vUv,uTempo,gb); if (uOnda.w>0.) { vec2 o=(vUv-uOnda.xy)*vec2(uAspecto,1.); float r=length(o)+1e-4, k=(r-uOnda.z)/(.02+uOnda.z*.16); U0-=o/r/vec2(uAspecto,1.)*exp(-k*k)*uOnda.w; } // onda de choque: o ar comprimido entorta a imagem
+        vec2 U0=vUv; float gb=0.; if (uGotas>.01) U0+=gotas(vUv,uTempo,gb); // as gotas na lente são a única coisa que entorta a imagem, e só na chuva
         vec2 d=vUv-uCentro; float r2=dot(d*vec2(uAspecto,1.),d*vec2(uAspecto,1.))/max(1.,uAspecto*uAspecto*.6); vec3 c;
         float bo=uVel*smoothstep(.02,.42,r2);
         if (bo>.002) { c=vec3(0.); float tw=0.; float ig=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); for (int i=0;i<7;i++) { float k=(float(i)+ig)/7.*bo; vec2 u=U0-d*k; float ca=bo*.012; c+=vec3(texture2D(t,u-d*ca).r,texture2D(t,u).g,texture2D(t,u+d*ca).b); tw+=1.; } c/=tw; } else c=texture2D(t,U0).rgb;
@@ -133,9 +137,15 @@ export class Render {
       }`);
   }
 
-  usar(nome) { this.nomeQ = nome; this.q = QUALIDADES[nome]; this.refazer = true; }
-  tamanho(w, h, dpr) {
-    this.w = w; this.h = h; const maxE = Math.min(dpr, 2), k = Math.min(maxE, Math.sqrt(this.q.pixels / (w * h))) * this.escala, pw = Math.max(2, Math.round(w * k)), ph = Math.max(2, Math.round(h * k));
+  usar(nome) { this.nomeQ = nome; this.q = QUALIDADES[nome]; this.mVol = this.vols[nome]; this.refazer = true; }
+  /** Prepara os efeitos das três qualidades. Na abertura do jogo, para nenhuma troca parar a imagem depois. */
+  preparar() { this.r.setRenderTarget(this.rtVol); const pronto = Object.values(this.vols).map((m) => { this.tela.material = m; return this.r.compileAsync(this.cenaTela, this.camTela); }); this.r.setRenderTarget(null); return Promise.all(pronto); }
+  /** Desenha uma vez, bem pequeno, em cada qualidade mais leve que a atual. Mudar o alisamento das bordas (msaa) faz a placa de vídeo refazer todos os materiais; aqui isso acontece na abertura, e não no meio da corrida. */
+  aquecer(cam, op) { const nome = this.nomeQ, { w, h, dpr } = this, N = Object.keys(QUALIDADES); for (const n of N.slice(0, N.indexOf(nome))) { this.usar(n); this.tamanho(96, 54, 1); this.desenhar(cam, op); } this.usar(nome); this.tamanho(w, h, dpr); this.desenhar(cam, op); }
+  /** Só anota o tamanho. Mudar o tamanho da tela apaga a imagem, então isso acontece no começo do próximo desenho, no mesmo quadro: a tela nunca aparece preta. */
+  tamanho(w, h, dpr) { this.w = w; this.h = h; this.dpr = dpr; this.mudou = true; }
+  aplicarTamanho() {
+    this.mudou = false; const { w, h, dpr } = this, maxE = Math.min(dpr, 2), k = Math.min(maxE, Math.sqrt(this.q.pixels / (w * h))) * this.escala, pw = Math.max(2, Math.round(w * k)), ph = Math.max(2, Math.round(h * k));
     if (!this.refazer && this.pw === pw && this.ph === ph) return; this.refazer = false; this.pw = pw; this.ph = ph;
     this.r.setPixelRatio(1); this.r.setSize(pw, ph, false);
     this.rtCena?.depthTexture?.dispose(); this.rtCena?.dispose();
@@ -143,7 +153,6 @@ export class Render {
     this.rtComp.setSize(pw, ph); this.rtReflexo.setSize(Math.round(pw * this.q.reflexo), Math.round(ph * this.q.reflexo)); U.uReflexoMip.value = Math.min(5, Math.floor(Math.log2(ph * this.q.reflexo)) - 2);
     this.rtVol.setSize(Math.max(2, Math.round(pw * this.q.volume)), Math.max(2, Math.round(ph * this.q.volume)));
     let bw = pw, bh = ph; this.rtB.forEach((b, i) => { bw = Math.max(2, bw >> 1); bh = Math.max(2, bh >> 1); b.setSize(bw, bh); if (this.rtS[i]) this.rtS[i].setSize(bw, bh); });
-    this.mVol.defines.NL = this.q.lampadas; this.mVol.defines.NS = this.q.amostras; this.mVol.needsUpdate = true;
   }
 
   passe(mat, alvo) { this.tela.material = mat; this.r.setRenderTarget(alvo); this.r.render(this.cenaTela, this.camTela); }
@@ -160,7 +169,7 @@ export class Render {
   }
 
   desenhar(cam, op = {}) {
-    const r = this.r, ef = this.efeitos; r.info.reset(); this.quadro++;
+    if (this.mudou) this.aplicarTamanho(); const r = this.r, ef = this.efeitos; r.info.reset(); this.quadro++;
     U.uPbr.value = ef.pbr ? 1 : 0; U.uNormal.value = ef.normais ? 1 : 0; U.uPassos.value = this.q.buraco; cam.updateMatrixWorld();
     const comSombra = ef.sombras && this.sombras; U.uMapaC.value.w = 0; if (comSombra) { this.sombras.usar(this.q.sombra); this.sombras.desenhar(r, cam); U.uMapaC.value.w = 0; } // o reflexo e o retrovisor ficam sem o mapa, para pesar menos
     if (ef.reflexo) { this.prepararReflexo(cam, op.espelhoDaRua); r.setRenderTarget(this.rtReflexo); r.clear(); r.render(this.cena, this.camReflexo); }

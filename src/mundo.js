@@ -107,7 +107,7 @@ function materialRua(T) {
         ruv += on/(1.+dist*.04);
         float bor = mix(3.6,.0,poca_); vec3 rf = vec3(0.); float pz = 0.;
         for (int i=-2;i<=2;i++) { float w = exp(-float(i*i)*.35); vec2 o = vec2(0., float(i)*mix(.022,.0015,poca_)); rf += textureLod(uReflexo, clamp(ruv+o,.002,.998), min(bor,uReflexoMip)).rgb*w; pz += w; }
-        rf /= pz; rf *= 1.-smoothstep(.0,.30,max(max(-ruv.x,ruv.x-1.),max(-ruv.y,ruv.y-1.)));
+        rf /= pz; rf = vec3(rf.r>0.?min(rf.r,90.):0.,rf.g>0.?min(rf.g,90.):0.,rf.b>0.?min(rf.b,90.):0.); rf *= 1.-smoothstep(.0,.30,max(max(-ruv.x,ruv.x-1.),max(-ruv.y,ruv.y-1.)));
         float fr = .025+.975*pow(1.-nv,4.2);
         outgoingLight += rf*mix(vec3(fr),(.10+.9*fr)*(.35+oleoC_*1.3),oleo_)*mix(.55,1.,poca_)*agua_*mix(.7,1.,sombraRua);
       }`,

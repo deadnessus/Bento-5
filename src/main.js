@@ -48,11 +48,11 @@ async function comecar() {
   let a = 20261; U.uRuido.value = criarRuido(() => (a = (a * 48271) % 2147483647) / 2147483647);
   $('giro-titulo').innerHTML = Array.from({ length: 40 }, (_, i) => `<path d="M${i * 8 + 1.6} 0H${i * 8 + 8}L${i * 8 + 6.4} 12H${i * 8}Z" fill="${i > 34 ? '#ff3b2f' : i > 27 ? '#ffffff30' : '#f5f6f7'}"/>`).join('');
   const b = $('btn-fugir'); await Promise.all([600, 800, 900].map((p) => document.fonts.load(`${p} 30px Overpass`, 'AÇÃO').catch(() => 0)));
-  const vemOsCarros = carregarModelos();
+  const vemOsCarros = carregarModelos(), efeitosProntos = R.preparar();
   const T = await carregarTexturas(['asfalto', 'calcada', 'parede', 'palmeira', 'areia'], (k) => { b.textContent = `Carregando ${Math.round(k * 100)}%`; });
   AMB.forEach((a) => { a.t = ambiente(R.r, a.k); }); mundo = new Mundo(cena, T); F = { ...criarFrotas(await vemOsCarros, PINTURA, VIDRO_ESCURO), ...frotasDaCorrida() }; arsenal = new Arsenal(cena); for (const k in F) cena.add(F[k].mesh, ...(F[k].partes || []).map((f) => f.mesh)); R.sombras = new Sombras(F, mundo);
   part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena); contato = new SombraDeContato(cena, NSOMBRA); ex = new Explosoes(cena, F, part, clarao); marcas = new Marcas(cena); bandeiras = fazerBandeiras();
-  aplicarPreferencias(); cenaDoMenu(); ajustar(); aquecer(); requestAnimationFrame(quadro);
+  aplicarPreferencias(); cenaDoMenu(); ajustar(); await efeitosProntos; aquecer(); requestAnimationFrame(quadro);
   b.textContent = 'Fugir'; b.disabled = $('btn-corrida').disabled = false; estado = estado === 'carregando' ? 'menu' : estado; atualizarRecorde();
   window.__pilotar = pilotar; window.__acost = acostamento; window.__reta = { get j() { return j; }, set j(v) { j = v; }, R, cam, mundo, arsenal, correr, online, passar: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) simular(dt); }, ver, F, get estado() { return estado; }, camera, U, hud, som, salvo, ex, rec, marcas, painel, jogar, verReplay, simular, mostrar, get fita() { return fita; } };
 }
@@ -60,7 +60,7 @@ async function comecar() {
 // Desenha uma vez cada tipo de carro embaixo do chão: as texturas já ficam prontas e o jogo não dá travadinha depois.
 function aquecer() {
   bandeiras.count = 1; bandeiras.setMatrixAt(0, MIL.makeTranslation(0, -30, -20)); marcas.riscar('a', 0, j.s, 1); marcas.riscar('a', 0, j.s + 1, 1); simular(1 / 60); montar(); for (const k in F) if (!F[k].n) { F[k].por(MIL.makeTranslation(0, -30, -20), BR); F[k].pronto(); }
-  ex.fogo.por(0, -30, -20, 3, 0.3, 1, 0, -40); ex.fogo.pronto(cam); malhaGalao.count = 1; malhaGalao.visible = true; malhaGalao.setMatrixAt(0, MIL.makeTranslation(0, -30, -20)); R.desenhar(cam, { espelho: true });
+  ex.fogo.por(0, -30, -20, 3, 0.3, 1, 0, -40); ex.fogo.pronto(cam); malhaGalao.count = 1; malhaGalao.visible = true; malhaGalao.setMatrixAt(0, MIL.makeTranslation(0, -30, -20)); arsenal.bolha(0, -30, -20, 1, [1, 1, 1], 1); arsenal.nome({ id: 0 }, 0, -30, -20); arsenal.pronto(); R.aquecer(cam, { espelho: true });
 }
 
 // ---------- telas ----------
@@ -287,7 +287,7 @@ function moverCamera(dt) {
       const alvo = 6.3 + v * 0.8 + nit * 1.0 + limitar(j.ax * 0.035, -0.95, 0.35), n = Math.ceil(dt / 0.01); for (let i = 0; i < n; i++) { chase.zv += ((alvo - chase.z) * 46 - chase.zv * 10.5) * (dt / n); chase.z += chase.zv * (dt / n); } chase.z = limitar(chase.z, 5.0, 9.8); if (camera.t < 0.05) { chase.z = 6.5; chase.zv = 0; } } chase.fov = mix(chase.fov, (retrato ? 70 : 54) + v * 12 + nit * 9, 1 - Math.exp(-3.5 * dt)); chase.rola = mix(chase.rola, -j.vx * 0.0032, kk); chase.gira = mix(chase.gira || 0, limitar(j.giro, -0.6, 0.6), 1 - Math.exp(-4 * dt)); chase.ar = camera.t < 0.05 ? 0 : mix(chase.ar, j.ar, 1 - Math.exp(-6 * dt)); const zc = z + mix(12, chase.z, entra), hc = Math.max(rua(zc), mix(rua(zc), alt, 0.55)) + chase.ar * 0.8, hv = alt + inclinacao(j.s) * 5.5 + chase.ar * 0.72;
     { const m = meia(base - zc) + 0.7, i = ilha(base - zc); chase.lim = limitar(chase.x + chase.gira * 1.5, -m, m); if (i > 1) chase.lim = (chase.lim < 0 ? -1 : 1) * Math.max(i + 0.6, Math.abs(chase.lim)); }
     cam.position.set(chase.lim, hc + mix(4.4, 2.08 + v * 0.12, entra), zc); alvoCam.set(mix(chase.x, x, 0.55), hv + (retrato ? -0.75 : 0.30), z - 9); chase.inclina = 0; torcerCamera(dt); cam.up.set(chase.rola + chase.inclina, 1, 0); cam.lookAt(alvoCam); cam.fov = chase.fov; if (salvo.camera !== 'atras') noCarro(v, nit, retrato, alt, z);
-    if (!calmo) { const q = tremor * tremor * 0.35 + v * v * 0.006 + (j.ar > 0.1 ? 0 : j.vibra * 0.032); cam.position.x += Math.sin(relogio * 61) * q; cam.position.y += Math.sin(relogio * 73 + 1) * q * 0.8; }
+    if (!calmo) { const q = tremor * tremor * 0.35 + (j.ar > 0.1 ? 0 : j.vibra * 0.032); /* só treme em batida, explosão, buraco e fora do asfalto: na pista lisa a imagem fica firme */ cam.position.x += Math.sin(relogio * 61) * q; cam.position.y += Math.sin(relogio * 73 + 1) * q * 0.8; }
   }
   // deixa o carro na parte livre da tela, ao lado (ou acima) da placa
   const alvoL = camera.modo === 'corrida' || camera.modo === 'tv' ? 0 : 1; chase.lado = camera.modo === 'menu' ? 1 : camera.modo === 'tv' ? 0 : mix(chase.lado ?? 0, alvoL, 1 - Math.exp(-2.2 * dt)); const w = innerWidth, h = innerHeight; if (chase.lado > 0.002) cam.setViewOffset(w, h, retrato ? 0 : -w * 0.17 * chase.lado, retrato ? h * 0.24 * chase.lado : 0, w, h); else cam.clearViewOffset();
@@ -411,16 +411,13 @@ function ver() {
   if (jogando) { const r = $('espelho').getBoundingClientRect(), z = -(j.s - base); op.espelho = r.width > 0; op.caixaEspelho = { x: r.left, y: r.top, w: r.width, h: r.height }; const h = alturaDe(j); R.camEspelho.position.set(j.x * 0.9, h + 1.75, z + 2.35); R.camEspelho.lookAt(j.x * 0.9, h + 1.0 - Math.tan(j.arfa || 0) * 34, z + 40); R.camEspelho.updateMatrixWorld(); }
   let sr = 0, sb = 0; if (estado === 'jogo') for (const p of j.policias) if (!p.fora) { const k = limitar(1 - Math.abs(p.s - j.s) / 16, 0, 1), [r, b] = pisca(p.fase * 0.16); sr = Math.max(sr, k * r); sb = Math.max(sb, k * b); } u.uSirene.value.set(sr * 0.22, sb * 0.22);
   R.forcaVol = camera.modo === 'tv' ? 0.4 : 1; u.uGotas.value = R.efeitos.gotas && !calmo ? j.chuva * (camera.modo === 'corrida' ? 1 : 0.6) : 0; u.uVel.value = calmo || !R.efeitos.desfoque || camera.modo !== 'corrida' ? 0 : limitar((j.v - 38) / 40, 0, 1) * 0.10 + (j.usandoNitro ? 0.13 : 0); u.uCentro.value.set(0.5, 0.56); u.uDano.value = dano;
-  // ar quente saindo do escapamento
-  { const w = u.uCalor.value, q = j.usandoNitro ? 1 : j.acelerando ? 0.62 : 0.3, vento = 1 - 0.55 * limitar(Math.abs(j.v) / 70, 0, 1); w.w = 0; if (!calmo && R.efeitos.desfoque && camera.modo === 'corrida' && salvo.camera === 'atras' && estado === 'jogo') { const g = j.giro + (j.roda || 0), [x, z, th] = naCurva(j.x - 2.45 * Math.sin(g), -(j.s - base) + 2.45 * Math.cos(g)); void th; P.set(x, alturaDe(j) + 0.42, z); const d = P.distanceTo(cam.position); P.project(cam); if (P.z < 1) w.set(P.x * 0.5 + 0.5, P.y * 0.5 + 0.5, 0.62 / (d * Math.tan(cam.fov * Math.PI / 360)), q * vento); } }
   // o espelho da rua: o plano da pista uns metros à frente do olhar
   { const e = cam.matrixWorld.elements, zp = cam.position.z + (e[10] > 0 ? -9 : 9), s = base - zp; const [xq, zq, th] = naCurva(0, zp); op.espelhoDaRua = { x: xq, z: zq, th, y: altura(s), a: Math.atan(inclinacao(s)) }; }
-  { const o = ex.onda, w = u.uOnda.value; w.w = 0; if (o) { P.set(o.x, altura(o.s) + 1, -(o.s - base)); const d = P.distanceTo(cam.position); P.project(cam); if (P.z < 1) { const k = o.t / 0.55; w.set(P.x * 0.5 + 0.5, P.y * 0.5 + 0.5, (o.f * 26 * Math.sqrt(k)) / (d * 1.1 + 4), 0.020 * (1 - k) * (1 - k) * Math.min(1, 40 / d)); } } }
   ex.fogo.uPassosF.value = R.q.fogo; chuva.u.uVel.value = camera.modo === 'tv' ? 0 : j.v; const gotas = Math.round(R.q.chuva * j.chuva); chuva.g.instanceCount = gotas; chuva.mesh.visible = gotas > 0; R.dentro = camera.modo === 'corrida' && salvo.camera !== 'atras'; R.desenhar(cam, op);
 }
 
 // ---------- quadro a quadro ----------
-let soma = 0, quadros = 0;
+let soma = 0, quadros = 0, teto = 1; // teto: a nitidez que já se mostrou pesada demais não volta, senão a imagem ficaria mudando para lá e para cá
 function quadro(t) {
   requestAnimationFrame(quadro); if (window.__parado) return; if (document.hidden) { ultimo = 0; return; }
   const dt = ultimo ? Math.min(0.05, (t - ultimo) / 1000) : 1 / 60, real = ultimo ? t - ultimo : 16; ultimo = t; qfps.dt = real / 1000;
@@ -428,14 +425,14 @@ function quadro(t) {
   ver(); if (estado === 'jogo') hud.mostrar(dt);
   if (som.ctx) som.quadro({ v: Math.abs(j.v), rpm: j.motor.rpm, turbo: j.motor.turbo || 0, troca: j.motor.troca > 0, forca: j.forca, acel: j.acelerando, nitro: j.usandoNitro, derrapa: j.ar > 0.12 ? 0 : Math.max(j.deriva, j.trava, j.patina * 0.8), asfalto: j.fora === 'asfalto' || j.fora === 'zebra', molhado: j.molhado, chuva: j.chuva, brita: j.fora === 'brita' ? 1 : j.fora === 'grama' ? 0.35 : 0, zebra: j.fora === 'zebra' && !(j.ar > 0.12) ? 1 : 0, policias: j.policias.filter((p) => !p.fora).map((p) => ({ d: Math.abs(p.s - j.s), lado: (p.x - j.x) / 5 })).sort((a, b) => a.d - b.d).slice(0, 2), heli: j.helicoptero && estado === 'jogo', mudo: estado !== 'jogo' && estado !== 'replay' && estado !== 'chegada' });
   // qualidade automática: baixa ou sobe a nitidez conforme a velocidade do aparelho
-  if (salvo.qualidade === 'auto' && real < 400) { soma += real; if (++quadros >= 50) { const ms = soma / quadros; soma = quadros = 0; if (ms > 21.5) { if (R.escala > 0.68) R.escala *= 0.86; else if (R.nomeQ !== 'leve') { R.usar(R.nomeQ === 'alta' ? 'media' : 'leve'); R.escala = 1; } ajustar(); } else if (ms < 13.5 && R.escala < 1) { R.escala = Math.min(1, R.escala * 1.08); ajustar(); } } }
+  if (salvo.qualidade === 'auto' && real < 400) { soma += real; if (++quadros >= 50) { const ms = soma / quadros; soma = quadros = 0; if (ms > 21.5) { if (R.escala > 0.68) { teto = R.escala * 0.93; R.escala *= 0.86; ajustar(); } else if (R.nomeQ !== 'leve') { R.usar(R.nomeQ === 'alta' ? 'media' : 'leve'); R.escala = teto = 1; ajustar(); } } else if (ms < 13.5 && R.escala < teto - 0.01) { R.escala = Math.min(teto, R.escala * 1.08); ajustar(); } } }
   if (!$('tela-graficos').hidden && R.quadro % 20 === 0) $('contagem').textContent = `Instanciamento: ${(mundo.total + 0).toLocaleString('pt-BR')} objetos do cenário em só ${Object.keys(mundo.L).length} desenhos. Quadro todo: ${R.info.chamadas} desenhos.`;
 }
 function ajustar() { marcarEspelho(); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); R.tamanho(innerWidth, innerHeight, devicePixelRatio || 1); }
 
 // ---------- preferências e botões ----------
 function aplicarPreferencias() {
-  const q = params.get('qualidade') || salvo.qualidade; if (params.has('qualidade')) salvo.qualidade = q; const celular = matchMedia('(pointer:coarse)').matches; R.usar(q === 'auto' || !['leve', 'media', 'alta'].includes(q) ? (celular ? 'media' : 'alta') : q); R.escala = 1; Object.assign(R.efeitos, salvo.efeitos); R.filtro = FILTROS[salvo.filtro] ? salvo.filtro : 'cinema'; pintarBotoes();
+  const q = params.get('qualidade') || salvo.qualidade; if (params.has('qualidade')) salvo.qualidade = q; const celular = matchMedia('(pointer:coarse)').matches; R.usar(q === 'auto' || !['leve', 'media', 'alta'].includes(q) ? (celular ? 'media' : 'alta') : q); R.escala = teto = 1; Object.assign(R.efeitos, salvo.efeitos); R.filtro = FILTROS[salvo.filtro] ? salvo.filtro : 'cinema'; pintarBotoes();
 }
 function pintarBotoes() {
   document.querySelectorAll('[data-qualidade]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.qualidade === salvo.qualidade)); document.querySelectorAll('[data-filtro]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.filtro === R.filtro));
@@ -460,5 +457,7 @@ document.querySelectorAll('[data-efeito]').forEach((b) => { b.onclick = () => { 
 addEventListener('resize', () => R && ajustar());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); som.suspender(true); } else som.suspender(false); });
 $('tela').addEventListener('webglcontextlost', (e) => { e.preventDefault(); pausar(); });
+// se o aparelho reiniciar a placa de vídeo, o three refaz as texturas e os modelos; o reflexo do céu e o mapa de sombras são feitos aqui de novo
+$('tela').addEventListener('webglcontextrestored', () => setTimeout(() => { AMB.forEach((a) => { a.t = ambiente(R.r, a.k); }); cena.environment = null; R.sombras.q = null; R.temEspelho = false; clima(0); })); // espera o three voltar primeiro
 const online = new Online({ mostrar, correr, menu: irParaOMenu, alerta, salvo, cores: CORES.map((c) => c[1]) }); online.ligarBotoes();
 comecar().catch(erro);

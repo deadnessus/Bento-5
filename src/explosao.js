@@ -1,6 +1,6 @@
 // Explosões. Cada uma junta: uma bola de fogo em volume (o raio do olhar atravessa o fogo somando a luz que ele emite e
-// descontando a que a fumaça segura), a luz que bate na rua e nos carros, faíscas, fumaça, chapas voando, asfalto queimado e
-// uma onda de choque. O clarão é um só, sobe e desce devagar e não pisca: é um jogo para crianças.
+// descontando a que a fumaça segura), a luz que bate na rua e nos carros, faíscas, fumaça, chapas voando e asfalto queimado.
+// O clarão é um só, sobe e desce devagar e não pisca: é um jogo para crianças.
 import * as THREE from 'three';
 import { U, NMANCHA, CURVO } from './materiais.js';
 import { altura, meia, GLSL_PONTE } from './pista.js';
@@ -48,7 +48,7 @@ class Fogo { // bolas de fogo e incêndios: um desenho só, com cópias
 
 export class Explosoes {
   constructor(cena, F, part, clarao) { this.fogo = new Fogo(cena); this.F = F; this.part = part; this.clarao = clarao; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(); this.P = new THREE.Vector3(); this.UM = new THREE.Vector3(1, 1, 1); this.C = new THREE.Color(1, 1, 1); this.limpar(); }
-  limpar() { this.bolas = []; this.pecas = []; this.manchas = []; this.luzes = [{ k: 0, alvo: 0 }, { k: 0, alvo: 0 }]; this.onda = null; }
+  limpar() { this.bolas = []; this.pecas = []; this.manchas = []; this.luzes = [{ k: 0, alvo: 0 }, { k: 0, alvo: 0 }]; }
 
   /** f: força (tambor 1, caminhão-tanque 2,1). */
   estourar(s, x, f, leve, calmo) {
@@ -60,7 +60,6 @@ export class Explosoes {
     for (let i = 0; i < (26 + 16 * f) * n; i++) { const a = Math.random() * 6.28, v = 5 + Math.random() * 11 * Math.sqrt(f); p.soltar('faisca', x + rnd(0.4), 0.6 + Math.random() * 0.6, s + rnd(0.4), Math.cos(a) * v, 4 + Math.random() * 9, Math.sin(a) * v, 0.035 + Math.random() * 0.045, 0.5 + Math.random() * 0.9, [11, 4.8, 1.2], 1); }
     for (let i = 0; i < (9 + 7 * f) * n; i++) { const a = Math.random() * 6.28; p.soltar('fumaca', x + rnd(1), 0.4 + Math.random(), s + rnd(1), Math.cos(a) * (3 + 3 * f), 0.8 + Math.random() * 1.6, Math.sin(a) * (3 + 3 * f), 0.7 + 0.4 * f, 1.6 + Math.random() * 1.1, [0.075, 0.066, 0.060], 0.62); }
     for (let i = 0; i < (6 + 8 * f) * n; i++) { const a = Math.random() * 6.28, v = 4 + Math.random() * 8; this.pecas.push({ s, x, y: 0.7 + Math.random() * f, vs: Math.sin(a) * v, vx: Math.cos(a) * v, vy: 6 + Math.random() * 7, g: [Math.random() * 6, Math.random() * 6, Math.random() * 6], w: [rnd(9), rnd(9), rnd(9)], t: 0, k: 0.5 + Math.random() * 0.9 }); } if (this.pecas.length > 60) this.pecas.splice(0, this.pecas.length - 60);
-    if (!calmo && !leve) this.onda = { s, x, f, t: 0 };
   }
 
   andar(dt, sAtual) {
@@ -68,7 +67,6 @@ export class Explosoes {
     for (const l of this.luzes) { if (l.alvo) { l.k += (l.alvo - l.k) * (1 - Math.exp(-26 * dt)); l.t += dt; if (l.t > 0.10) l.alvo = 0; } else l.k *= Math.exp(-2.9 * dt); if (l.k < 0.004) l.k = 0; }
     for (const m of this.manchas) m.calor *= Math.exp(-0.22 * dt); this.manchas = this.manchas.filter((m) => m.s > sAtual - 60);
     for (const p of this.pecas) { p.t += dt; p.vy -= 15 * dt; p.y += p.vy * dt; p.s += p.vs * dt; p.x += p.vx * dt; { const m = meia(p.s) + 0.85; if (Math.abs(p.x) > m) { p.x = Math.sign(p.x) * m; p.vx *= -0.4; } } if (p.y < 0.07) { p.y = 0.07; p.vy = Math.abs(p.vy) > 1.5 ? -p.vy * 0.32 : 0; p.vx *= 0.7; p.vs *= 0.7; for (let i = 0; i < 3; i++) p.w[i] *= 0.6; } for (let i = 0; i < 3; i++) p.g[i] += p.w[i] * dt; } this.pecas = this.pecas.filter((p) => p.t < 9 && p.s > sAtual - 40);
-    if (this.onda && (this.onda.t += dt) > 0.55) this.onda = null;
   }
 
   /** Põe tudo na cena deste quadro. luz(i, x, y, z, raio, r, g, b) acende uma luz pontual; incendios: caminhões queimando. */
