@@ -17,6 +17,9 @@ const cenas = {
   perto: () => { const R = window.__reta; R.j.policias.push(...[1, 2].map((i) => ({ ...R.j.policias[0], id: 90 + i }))); R.j.policias.forEach((q, i) => { q.s = R.j.s + [-9, -13, -19][i % 3]; q.x = R.j.x + [2.6, -2.6, 0.4][i % 3]; q.v = R.j.v; }); R.passar(6); },
   pego: () => { const R = window.__reta; R.j.policias[0].s = R.j.s - 4.2; R.j.policias[0].x = R.j.x; R.passar(280); },
   replay: () => { const R = window.__reta; R.verReplay(); R.passar(60); },
+  corrida: () => { const R = window.__reta; Object.assign(R.salvo, { ceu: 'sol', tempo: 'seco' }); R.correr({ pilotos: 16, semente: 5 }); R.passar(150); },
+  caixas: () => { const R = window.__reta, j = R.j, k = j.caixas[0].s - 26 - j.s; j.largada = 0.001; R.passar(1); for (const c of j.corredores) { c.s += k; c.v = 40; } R.mundo.base = null; R.passar(4); },
+  chegada: () => { const R = window.__reta, j = R.j, k = j.pista.chegada - 60 - j.s; for (const c of j.corredores) { c.s += k; c.v = 45; } j.volta = 3; R.mundo.base = null; R.passar(260); },
 };
 for (const [n, f] of Object.entries(cenas)) { await p.evaluate(f); await p.evaluate(() => { const R = window.__reta; R.ver(); R.ver(); if (R.estado === 'jogo') R.hud.mostrar(1); }); await p.screenshot({ path: path.join(pasta, `${n}-${w}x${h}.png`) }); console.log(`fotos/${n}-${w}x${h}.png`); }
 await b.close(); s.close(); process.exit(erros ? 1 : 0);

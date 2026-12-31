@@ -1,6 +1,11 @@
 # Reta Final
 
-Jogo 3D de fuga da polícia, numa avenida reta à beira-mar. A fuga começa no pôr do sol, a noite cai e a chuva vem e vai. Se a polícia encostar em você, acabou: aparece o seu tempo e dá para ver o replay.
+Jogo 3D de carro com dois modos:
+
+- **Fugir**: fuga da polícia numa avenida reta à beira-mar. Se a polícia encostar em você, acabou: aparece o seu tempo e dá para ver o replay.
+- **Corrida**: três voltas por várias ruas contra até 15 bots ou amigos, com caixas secretas e tiros, sem polícia.
+
+Os dois começam no pôr do sol, a noite cai e a chuva vem e vai.
 
 ## Como jogar
 
@@ -10,6 +15,8 @@ Jogo 3D de fuga da polícia, numa avenida reta à beira-mar. A fuga começa no p
 | Virar | setas na tela (quanto mais longe do meio, mais vira) | setas ou A e D |
 | Frear | botão **Freio** | seta para baixo ou S |
 | Nitro | botão **Nitro** | espaço |
+| Usar o item da caixa (corrida) | botão do item | F |
+| Trocar a câmera (atrás, capô, para-choque) | botão da câmera | C |
 | Trocar de marcha (câmbio manual) | **Marcha −** e **Marcha +** | Q e E |
 | Pausar | botão no alto | P ou Esc |
 
@@ -21,7 +28,23 @@ Jogo 3D de fuga da polícia, numa avenida reta à beira-mar. A fuga começa no p
 - **Pontes**: a avenida inteira sobe por cima de um canal. Rápido, o carro salta no fim da subida; um salto de 0,6 s ou mais dá nitro, e no ar dá para passar por cima do que está no chão.
 - **Buracos**: têm cavalete com luz, cones e um círculo amarelo pintado em volta. Cair neles tira velocidade; a viatura que cai pode sair da corrida.
 - O **nitro** enche sozinho aos poucos, com os galões azuis, ao "tirar fino" de outro carro, ao driblar um bote e nos saltos.
-- O melhor tempo e as preferências ficam só no aparelho. Não tem conta, ranking, chat nem envio de dados.
+- O melhor tempo e as preferências ficam só no aparelho. Não tem ranking nem chat. A conta do site só é pedida para jogar online.
+
+### A corrida
+
+- **A pista** (`src/pista.js`) é um circuito de 3,4 km sorteado a cada corrida: avenidas com curvas, pontes e trechos em que a rua se divide em duas. São 3 voltas, e a chegada é na linha de largada.
+- **Mais pilotos, ruas mais largas**: de 4 pilotos (4 faixas) a 16 pilotos (8 faixas).
+- **Caixas secretas** (o ponto de interrogação): foguete, tiros, bomba, óleo, escudo e turbo. Quem está atrás tira mais foguete e turbo; quem está na frente, mais defesa.
+- **Os bots** dirigem um carro igual ao seu: mesma física, mesmo nitro, mesmos itens, buracos, explosões e batidas. Uns dirigem melhor que os outros.
+- Ninguém é eliminado: carro que capota ou fica sem motor volta à rua com o guincho.
+
+### Jogar online
+
+**Jogar online** cria uma sala e mostra um **código de 5 números**. Os amigos tocam em **Entrar em sala** e escrevem o código. Só o dono da sala vê o botão **Começar**, e ninguém entra depois da largada. São até 16 pessoas, e o dono escolhe se os bots completam as vagas.
+
+- Cada aparelho dirige o próprio carro e manda só números (onde está e o que atirou). Os bots são dirigidos por um aparelho só; se ele sair, outro assume (`src/partida.js`).
+- No queres.games, a sala usa a conta do site e o servidor de `servidor/reta-final.js` (o passo a passo está no `servidor/LEIA-ME.md`). **Sem esse servidor no ar, o botão avisa que o online ainda não está ligado.**
+- Na página de teste do Claude, a sala é a da própria página (`src/rede.js` cuida dos dois jeitos).
 
 ## O carro
 
@@ -35,7 +58,13 @@ No menu **Carro** dá para escolher o câmbio (automático ou manual), a traçã
 - desgaste e temperatura dos pneus, e freio que cansa quando esquenta demais;
 - asfalto que ganha borracha onde os carros passam, e barreiras (guard-rail e pneus) que cedem e amassam.
 
-A rua é uma reta, então o que é de circuito foi adaptado: a chicane é feita de cones, o "traçado ideal" das viaturas é o caminho entre os carros (elas olham à frente, freiam antes e passam pelo vão), e o painel mostra o tempo de cada quilômetro no lugar do tempo da volta.
+### O modelo do carro
+
+O carro fica em `modelos/carro.glb`, lido com o `GLTFLoader` (`src/modelo.js`). Ele foi feito para este jogo pelo `ferramentas/fazer-carro.mjs`. Para usar outro carro, troque o arquivo por um `.glb` com o mesmo nome: o jogo procura as 4 rodas, os vidros, as lanternas e a lataria pelo nome das peças e dos materiais (a lista está no começo do `src/modelo.js`), aplica a pintura com verniz e faz as rodas girarem e esterçarem. Se o arquivo não abrir, o jogo usa um carro simples.
+
+A página de teste do Claude não serve arquivos `.glb`. Lá o jogo lê `modelos/carro.txt`, que é o mesmo arquivo em texto (`base64 -w0 modelos/carro.glb > modelos/carro.txt`). Ele não vai para o repositório nem para o site.
+
+Na fuga a rua é uma reta, então o que é de circuito foi adaptado: a chicane é feita de cones, o "traçado ideal" das viaturas é o caminho entre os carros (elas olham à frente, freiam antes e passam pelo vão), e o painel mostra o tempo de cada quilômetro no lugar do tempo da volta.
 
 ## Gráficos
 
@@ -48,7 +77,9 @@ Tudo pode ser ligado e desligado no menu **Gráficos**, com o jogo aparecendo at
 - **Reflexo planar**: a rua molhada reflete o cenário de verdade.
 - **Brilho emissivo**: neon, faróis, lanternas e sirenes brilham (bloom).
 - **Luz volumétrica**: cones de luz dos postes, dos faróis e do helicóptero na névoa.
-- **Luz do pôr do sol**: o sol baixo faz sombra comprida dos carros, postes e palmeiras, e vai embora aos poucos.
+- **Fim de tarde (Golden Hour)**: céu em gradiente com nuvens, névoa exponencial (`FogExp2`) da cor do horizonte, sol baixo com sombra comprida e macia, luz do céu (`HemisphereLight`) nas partes de sombra e tom de cinema (`ACESFilmicToneMapping`, exposição 1.1). O motor de luz é do próprio jogo (`src/materiais.js` e `src/sombras.js`): a conta da sombra macia é a mesma ideia do `PCFSoftShadowMap`, mas serve também aos postes e faróis.
+- **Cenário** (`src/cenario.js`): zebras em relevo, guard-rail, alambrado, arquibancada com torcida, árvores, grama 3D, pórticos, semáforo de 5 luzes e placas de 300, 200 e 100 m antes das curvas. As marcas dos anúncios são inventadas.
+- **Carro**: discos de freio em brasa, calor do escapamento, lanternas de LED mais fortes na freada, suspensão que mergulha e sombra de contato.
 - **Desfoque de movimento** nas bordas da tela e **gotas na tela** quando chove.
 - **Correção de cor**: três filtros (Cinema, Neon e Filme antigo).
 
@@ -64,6 +95,9 @@ Os desafios usam os mesmos efeitos: a ponte tem reflexo, sombra e luz dos postes
 | `src/jogo.js` | as regras, sem desenho (é o que os testes conferem) |
 | `src/dinamica.js` | a física do carro |
 | `src/ia.js` | como a polícia e o trânsito dirigem |
+| `src/corrida.js` | as regras da corrida: caixas, tiros, bots, voltas e chegada |
+| `src/partida.js`, `src/rede.js`, `src/sala.js` | o online: a corrida em vários aparelhos, a ligação e as telas da sala |
+| `servidor/` | o servidor da sala, que vai para o site |
 | `src/clima.js` | o pôr do sol, a noite e a chuva |
 | `src/pista.js` | a rua: pontes, box, acostamento e barreiras (a mesma conta serve às regras e ao desenho) |
 | `src/painel.js` | a telemetria e o mapa |
@@ -73,7 +107,10 @@ Os desafios usam os mesmos efeitos: a ponte tem reflexo, sombra e luz dos postes
 | `src/render.js` | os passos do desenho e os efeitos |
 | `src/materiais.js` | a luz da rua e as texturas |
 | `src/sombras.js`, `src/luzes.js` | o mapa de sombras e as contas dos postes |
-| `src/mundo.js`, `src/carros.js`, `src/particulas.js` | cenário, carros, água, fumaça e faíscas |
+| `src/mundo.js`, `src/cenario.js` | o céu, a rua, os prédios e o que fica em volta dela |
+| `src/modelo.js`, `src/carros.js` | o carro do `modelos/carro.glb`, as viaturas e o trânsito |
+| `src/arsenal.js`, `src/icones.js` | caixas, foguetes, bombas, óleo, escudo e os desenhos dos itens |
+| `src/particulas.js` | água, fumaça, poeira e faíscas |
 | `src/explosao.js` | bola de fogo, incêndio, clarão, estilhaços e asfalto queimado |
 | `src/som.js`, `src/controles.js` | som feito pelo código, teclado e toque |
 
@@ -84,7 +121,7 @@ Os desafios usam os mesmos efeitos: a ponte tem reflexo, sombra e luz dos postes
 - `npm run fotos`: tira fotos do jogo na pasta `fotos/` (precisa do Playwright); `npm run fotos -- 390x844` para celular
 - `npm run verificar`: o verificador do queres.games
 
-Para publicar no site, copie `index.html`, `style.css`, `src/`, `vendor/`, `fonts/` e `texturas/`. Não copie `tests/`, `ferramentas/`, `package.json` nem os `.md`.
+Para publicar no site, copie `index.html`, `style.css`, `src/`, `vendor/`, `fonts/`, `texturas/` e `modelos/`. O servidor do online vai à parte (`servidor/LEIA-ME.md`). Não copie `tests/`, `servidor/`, `ferramentas/`, `package.json` nem os `.md`.
 
 ## Créditos
 

@@ -69,7 +69,7 @@ for (const l of [1, -1]) {
   // faróis: canhões redondos com aro, dentro do nicho preto
   for (const [x, y, r] of [[0.545, 0.527, 0.028], [0.645, 0.535, 0.030], [0.745, 0.545, 0.028]]) { const z = sup.pontaEm(x, y, true); por('farois', 'farol', bola(r, 12, 8), M4(l * x, y, z + 0.004, 0, 0, 0, 1, 1, 0.5)); por('acabamento', 'cromo', new THREE.TorusGeometry(r + 0.006, 0.006, 6, 18), M4(l * x, y, z - 0.004, 0, l * 0.3, 0)); }
   // limpadores, maçanetas e o defletor da frente
-  por('acabamento', 'plastico_preto', tubo([l * 0.10, 0.842, -0.875], [l * 0.10 + 0.40, 0.915, -0.735], 0.008, 5)); por('acabamento', 'carbono', caixa(0.012, 0.09, 0.20, 0.004), M4(l * 0.72, 0.205, -2.12, 0, l * 0.3, 0)); por('acabamento', 'carbono', caixa(0.05, 0.012, 1.7, 0.004), M4(l * 0.965, 0.138, -0.02)); por('acabamento', 'carbono', caixa(0.018, 0.06, 0.34, 0.006), M4(l * 1.0, 0.70, 0.98, 0, -l * 0.10, 0));
+  por('acabamento', 'plastico_preto', tubo([l * 0.10, 0.842, -0.875], [l * 0.10 + 0.40, 0.915, -0.735], 0.008, 5)); por('acabamento', 'carbono', caixa(0.012, 0.09, 0.20, 0.004), M4(l * 0.72, 0.205, -2.12, 0, l * 0.3, 0)); por('acabamento', 'carbono', caixa(0.05, 0.012, 1.7, 0.004), M4(l * 0.965, 0.138, -0.02));
 }
 por('acabamento', 'plastico_preto', new THREE.ConeGeometry(0.035, 0.09, 4), M4(0, 1.255, 0.62, 0.5, 0, 0, 0.5, 1, 1.6)); // antena barbatana
 faixaDeLuz({ por: (g) => por('lanternas', 'lanterna', g) }, sup, serie(-0.80, 0.80, 36), (x) => 0.762 - 0.02 * (x / 0.86) ** 2, 0.010, 0.013, false, [1, 1, 1], 1); // segunda linha de LED, mais fina

@@ -7,7 +7,7 @@ import { Malha, MODELOS, BRILHO } from './carros.js';
 
 // O que cada nome quer dizer (em português ou em inglês, para dar para trocar o arquivo por outro carro).
 const ACENDE = [[/freio.*disco|disco|brake.?dis[ck]|rotor/i, BRILHO.disco], [/fogo/i, BRILHO.fogo], [/luz_de_re|reverse/i, BRILHO.re], [/lanterna|tail|brake.?light|stop/i, BRILHO.lanterna], [/farol|farois|head.?light|drl/i, BRILHO.farol], [/aceso|screen|display/i, BRILHO.desenho]];
-const VIDRO = /vidro|glass|window|windshield|windscreen/i, LATARIA = /lataria|carroceria|paint|body|carpaint/i, RODA = /roda|wheel|tyre|tire|rim/i, PINCA = /pinca|caliper/i;
+const VIDRO = /vidro|glass|window|windshield|windscreen/i, LATARIA = /lataria|carroceria|paint|body|carpaint/i, RODA = /^(?!.*(caixa|arch|well|liner|housing)).*(roda|wheel|tyre|tire|\brim)/i, PINCA = /pinca|caliper/i;
 
 /** Os materiais pedidos: tinta metálica com verniz e vidro escuro que reflete. */
 export const PINTURA = () => new THREE.MeshPhysicalMaterial({ metalness: 0.7, roughness: 0.2, clearcoat: 1.0, clearcoatRoughness: 0.05 });
