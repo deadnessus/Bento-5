@@ -2,8 +2,8 @@
 // descontando a que a fumaça segura), a luz que bate na rua e nos carros, faíscas, fumaça, chapas voando, asfalto queimado e
 // uma onda de choque. O clarão é um só, sobe e desce devagar e não pisca: é um jogo para crianças.
 import * as THREE from 'three';
-import { U, NMANCHA } from './materiais.js';
-import { altura } from './pista.js';
+import { U, NMANCHA, CURVO } from './materiais.js';
+import { altura, meia, GLSL_PONTE } from './pista.js';
 
 const MAX = 10, rnd = (a) => (Math.random() * 2 - 1) * a;
 
@@ -13,9 +13,9 @@ class Fogo { // bolas de fogo e incêndios: um desenho só, com cópias
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); for (const x of [this.a, this.b]) x.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPos', this.a); g.setAttribute('iEst', this.b);
     this.uPassosF = { value: 14 };
     const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uRuido: U.uRuido, uTempo: U.uTempo, uPoste: U.uPoste, uPassosF: this.uPassosF },
-      vertexShader: `attribute vec4 iPos, iEst; varying vec3 vP; flat varying vec4 vC, vE;
-        void main(){ vC=iPos; vE=iEst; float R=iPos.w; vec3 v=iPos.xyz-cameraPosition; float d=max(length(v),.01), k=min(R/d,.86); vec3 f=v/d, l=normalize(cross(f,vec3(0.,1.,.001))), u=cross(l,f); float pe=max(d-R*.9,d*.35);
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...CURVO, uRuido: U.uRuido, uTempo: U.uTempo, uPoste: U.uPoste, uPassosF: this.uPassosF },
+      vertexShader: `${GLSL_PONTE} attribute vec4 iPos, iEst; varying vec3 vP; flat varying vec4 vC, vE;
+        void main(){ vC=vec4(curvar(iPos.xyz),iPos.w); vE=iEst; float R=iPos.w; vec3 v=vC.xyz-cameraPosition; float d=max(length(v),.01), k=min(R/d,.86); vec3 f=v/d, l=normalize(cross(f,vec3(0.,1.,.001))), u=cross(l,f); float pe=max(d-R*.9,d*.35);
           vP=cameraPosition+f*pe+(l*position.x+u*position.y)*(pe*k/sqrt(1.-k*k)); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
       fragmentShader: `varying vec3 vP; flat varying vec4 vC, vE; uniform sampler2D uRuido; uniform float uTempo, uPassosF; uniform vec3 uPoste;
         // cor de corpo negro: quanto mais quente, mais forte (T^4) e mais perto do branco; esfriando, passa por laranja e vermelho
@@ -67,7 +67,7 @@ export class Explosoes {
     for (const b of this.bolas) b.t += dt; this.bolas = this.bolas.filter((b) => b.t < b.vida);
     for (const l of this.luzes) { if (l.alvo) { l.k += (l.alvo - l.k) * (1 - Math.exp(-26 * dt)); l.t += dt; if (l.t > 0.10) l.alvo = 0; } else l.k *= Math.exp(-2.9 * dt); if (l.k < 0.004) l.k = 0; }
     for (const m of this.manchas) m.calor *= Math.exp(-0.22 * dt); this.manchas = this.manchas.filter((m) => m.s > sAtual - 60);
-    for (const p of this.pecas) { p.t += dt; p.vy -= 15 * dt; p.y += p.vy * dt; p.s += p.vs * dt; p.x += p.vx * dt; if (Math.abs(p.x) > 8.3) { p.x = Math.sign(p.x) * 8.3; p.vx *= -0.4; } if (p.y < 0.07) { p.y = 0.07; p.vy = Math.abs(p.vy) > 1.5 ? -p.vy * 0.32 : 0; p.vx *= 0.7; p.vs *= 0.7; for (let i = 0; i < 3; i++) p.w[i] *= 0.6; } for (let i = 0; i < 3; i++) p.g[i] += p.w[i] * dt; } this.pecas = this.pecas.filter((p) => p.t < 9 && p.s > sAtual - 40);
+    for (const p of this.pecas) { p.t += dt; p.vy -= 15 * dt; p.y += p.vy * dt; p.s += p.vs * dt; p.x += p.vx * dt; { const m = meia(p.s) + 0.85; if (Math.abs(p.x) > m) { p.x = Math.sign(p.x) * m; p.vx *= -0.4; } } if (p.y < 0.07) { p.y = 0.07; p.vy = Math.abs(p.vy) > 1.5 ? -p.vy * 0.32 : 0; p.vx *= 0.7; p.vs *= 0.7; for (let i = 0; i < 3; i++) p.w[i] *= 0.6; } for (let i = 0; i < 3; i++) p.g[i] += p.w[i] * dt; } this.pecas = this.pecas.filter((p) => p.t < 9 && p.s > sAtual - 40);
     if (this.onda && (this.onda.t += dt) > 0.55) this.onda = null;
   }
 

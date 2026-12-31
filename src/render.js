@@ -1,7 +1,7 @@
 // Os passos do desenho: 1) mapa de sombras (sombras.js); 2) reflexo planar da rua; 3) retrovisor; 4) a cena em HDR;
 // 5) luz volumétrica; 6) brilho (bloom); 7) correção de cor e saída. Cada efeito pode ser ligado e desligado no menu Gráficos.
 import * as THREE from 'three';
-import { U, NPL, NFAROL, POSTE, GLSL_SOMBRA, GLSL_LUGAR } from './materiais.js';
+import { U, NPL, NFAROL, POSTE, GLSL_SOMBRA, CURVO } from './materiais.js';
 import { GLSL_PONTE } from './pista.js';
 
 export const QUALIDADES = {
@@ -39,7 +39,7 @@ export class Render {
     this.tela = new THREE.Mesh(tri); this.tela.frustumCulled = false; this.camTela = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.cenaTela = new THREE.Scene(); this.cenaTela.add(this.tela);
 
     const comum = { tProf: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uTempo: U.uTempo };
-    this.mVol = passe({ ...comum, uPoste: U.uPoste, uPL: U.uPL, uPLc: U.uPLc, uFarol: U.uFarol, uFarolD: U.uFarolD, uFarolC: U.uFarolC, uRuido: U.uRuido, uPonteZ: U.uPonteZ, uMapa: U.uMapa, uMapaC: U.uMapaC, uMapaP: U.uMapaP, uFarolM: U.uFarolM, uFarolN: U.uFarolN, uNevoa: { value: 0.0062 } }, `
+    this.mVol = passe({ ...comum, uPoste: U.uPoste, uPL: U.uPL, uPLc: U.uPLc, uFarol: U.uFarol, uFarolD: U.uFarolD, uFarolC: U.uFarolC, uRuido: U.uRuido, ...CURVO, uMapa: U.uMapa, uMapaC: U.uMapaC, uMapaP: U.uMapaP, uFarolM: U.uFarolM, uFarolN: U.uFarolN, uNevoa: { value: 0.0062 } }, `
       varying vec2 vUv; uniform sampler2D tProf, uRuido; uniform mat4 uInv; uniform vec3 uCam, uPoste; uniform float uTempo, uNevoa;
       uniform vec4 uPL[${NPL}]; uniform vec3 uPLc[${NPL}]; uniform vec4 uFarol[${NFAROL}]; uniform vec4 uFarolD[${NFAROL}]; uniform vec3 uFarolC[${NFAROL}];
       ${GLSL_PONTE}
@@ -59,28 +59,28 @@ export class Render {
         // cones dos postes (a conta anda de poste em poste, na direção do olhar)
         float passo=${(POSTE.passo / 2).toFixed(1)}, sg=rd.z<0.?-1.:1., k0=floor(uCam.z/passo+.5);
         if (uPoste.r>.03) for (int i=-1;i<NL;i++) {
-          float k=k0+sg*float(i); float lado=mod(k,2.)<.5?1.:-1.; vec3 L=vec3(lado*${POSTE.x},${POSTE.y}+alturaRua(k*passo),k*passo), co=uCam-L, d=vec3(-lado*.14,-.99,0.);
+          float k=k0+sg*float(i); float lado=mod(k,2.)<.5?1.:-1.; float th; vec3 L=curvarT(vec3(lado*posteX(k*passo),${POSTE.y}+alturaRua(k*passo),k*passo),th), co=uCam-L, d=vec3(-lado*.14*cos(th),-.99,-lado*.14*sin(th));
           vec2 t=noCone(co,rd,d,.34,dist); if (rd.y<-.001) t.y=min(t.y,(uCam.y+.8)/-rd.y); if (t.y<=t.x) continue;
           float dt=(t.y-t.x)/float(NS), s=0.; for (int j=0;j<NS;j++) { vec3 q=co+rd*(t.x+(float(j)+.35+.3*ig)*dt); float d2=dot(q,q); float c=dot(q,d)*inversesqrt(d2); s+=smoothstep(.583,.93,c)/(d2+2.2)*smoothstep(3.,20.,t.x+(float(j)+.5)*dt); }
-          float m=(t.x+t.y)*.5; vec3 q=uCam+rd*m; float n=texture2D(uRuido,q.xz/24.+vec2(q.y*.06,uTempo*.02)).r; som+=uPoste*(s*dt*exp(-m*uNevoa*1.1)*(.35+1.1*n)*1.5);
+          float m=(t.x+t.y)*.5; vec3 q=uCam+rd*m; float n=texture2D(uRuido,q.xz/24.+vec2(q.y*.06,uTempo*.02)).r; som+=uPoste*(s*dt*exp(-m*uNevoa*1.1)*(.35+1.1*n)*(1.5+.09*uLarg.x));
         }
         // faróis e holofote
         for (int i=0;i<${NFAROL};i++) if (uFarol[i].w>0.) {
-          vec3 co=uCam-uFarol[i].xyz, d=uFarolD[i].xyz; float b=uFarolD[i].w; vec2 t=noCone(co,rd,d,b*b,dist); if (t.y<=t.x) continue; t.y=min(t.y,t.x+90.);
-          float dt=(t.y-t.x)/float(NS+3), s=0.; for (int j=0;j<NS+3;j++) { float tt=t.x+(float(j)+ig)*dt; vec3 q=co+rd*tt; float d2=dot(q,q); float c=dot(q,d)*inversesqrt(d2); vec3 qq=uCam+rd*tt; float n=texture2D(uRuido,qq.xz/11.+vec2(qq.y*.13,-uTempo*.05)).g; float a=smoothstep(b,mix(b,1.,.75),c); if (a>0. && uMapaC.w>.5) a*=sqrt(sombraFarol(i,qq,1.)); s+=a*a*(.35+1.3*n)/(d2+3.)*exp(-tt*uNevoa); }
+          float th; vec3 co=uCam-curvarT(uFarol[i].xyz,th), d=uFarolD[i].xyz; d=vec3(cos(th)*d.x-sin(th)*d.z,d.y,cos(th)*d.z+sin(th)*d.x); float b=uFarolD[i].w; vec2 t=noCone(co,rd,d,b*b,dist); if (t.y<=t.x) continue; t.y=min(t.y,t.x+90.);
+          float dt=(t.y-t.x)/float(NS+3), s=0.; for (int j=0;j<NS+3;j++) { float tt=t.x+(float(j)+ig)*dt; vec3 q=co+rd*tt; float d2=dot(q,q); float c=dot(q,d)*inversesqrt(d2); vec3 qq=uCam+rd*tt; float n=texture2D(uRuido,qq.xz/11.+vec2(qq.y*.13,-uTempo*.05)).g; float a=smoothstep(b,mix(b,1.,.75),c); if (a>0. && uMapaC.w>.5 && uCurvaI.y<.5) a*=sqrt(sombraFarol(i,qq,1.)); s+=a*a*(.35+1.3*n)/(d2+3.)*exp(-tt*uNevoa); }
           float fase=i==1?mix(1.5,.06,.5+.5*dot(rd,d)):1.; som+=uFarolC[i]*(uFarol[i].w*s*dt*fase*(i==2?.0016:.00016));
         }
         // sirenes e lanternas: integral exata da luz pontual na névoa
-        for (int i=0;i<${NPL};i++) if (uPL[i].w>0.) { vec3 v=uPL[i].xyz-uCam; float b=dot(v,rd), h=sqrt(max(dot(v,v)-b*b,.12)); som+=uPLc[i]*((atan((dist-b)/h)+atan(b/h))/h*(i>5?.0011:.0045)*exp(-max(b,0.)*uNevoa)); }
+        for (int i=0;i<${NPL};i++) if (uPL[i].w>0.) { vec3 v=curvar(uPL[i].xyz)-uCam; float b=dot(v,rd), h=sqrt(max(dot(v,v)-b*b,.12)); som+=uPLc[i]*((atan((dist-b)/h)+atan(b/h))/h*(i>5?.0011:.0045)*exp(-max(b,0.)*uNevoa)); }
         gl_FragColor=vec4(max(som,vec3(0.)),dist);
       }`, { NL: 8, NS: 3 });
-    this.mComp = passe({ ...comum, tCena: { value: null }, tVol: { value: null }, uVolPx: { value: new THREE.Vector2() }, uVol: { value: 1 }, uPoste: U.uPoste, uSol: U.uSol, uSolD: U.uSolD, uChuva: U.uChuva, uNevoa: { value: 0.0042 } }, `
-      varying vec2 vUv; uniform sampler2D tCena, tVol, tProf; uniform mat4 uInv; uniform vec3 uCam, uPoste; uniform vec2 uVolPx; uniform float uVol, uNevoa, uSol, uChuva; uniform vec3 uSolD;
+    this.mComp = passe({ ...comum, tCena: { value: null }, tVol: { value: null }, uVolPx: { value: new THREE.Vector2() }, uVol: { value: 1 }, uPoste: U.uPoste, uSol: U.uSol, uSolD: U.uSolD, uGiro: U.uGiro, uChuva: U.uChuva, uNevoa: { value: 0.0042 } }, `
+      varying vec2 vUv; uniform sampler2D tCena, tVol, tProf; uniform mat4 uInv; uniform vec3 uCam, uPoste; uniform vec2 uVolPx; uniform float uVol, uNevoa, uSol, uChuva, uGiro; uniform vec3 uSolD;
       void main(){
         vec3 c=max(texture2D(tCena,vUv).rgb,vec3(0.)); float z=texture2D(tProf,vUv).r; vec4 w=uInv*vec4(vUv*2.-1.,z*2.-1.,1.); vec3 rd=w.xyz/w.w-uCam; float dist=length(rd); rd/=dist;
         // névoa mais densa perto do chão
         float ceu=step(.99999,z), dd=min(dist,700.); float a=uNevoa*(1.+.9*uChuva-.25*uSol)*exp(-uCam.y*.030), ry=rd.y*.030; float q=a*(abs(ry)>1e-4?(1.-exp(-ry*dd))/ry:dd); float T=exp(-q); T=mix(T,mix(T,1.,.45),ceu);
-        float fr=exp(-pow(atan(rd.x,-rd.z),2.)*1.6); vec3 nev=mix(vec3(.020,.030,.055),vec3(.36,.125,.062),fr*exp(-max(rd.y,0.)*6.)*.62)+uPoste*.010;
+        float fr=exp(-pow(atan(rd.x,-rd.z)+uGiro,2.)*1.6); vec3 nev=mix(vec3(.020,.030,.055),vec3(.36,.125,.062),fr*exp(-max(rd.y,0.)*6.)*.62)+uPoste*.010;
         { float ms=max(dot(rd,uSolD),0.); vec3 ns=vec3(.30,.19,.19)+vec3(1.15,.50,.16)*(pow(ms,4.)*.55+pow(ms,24.)*.5); nev=mix(nev,mix(ns,vec3(.22,.22,.25),uChuva*.7),uSol*.85); }
         c=c*T+nev*(1.-T);
         if (uVol>.01) { // aumenta o volume de luz sem borrar as bordas dos carros
@@ -147,7 +147,7 @@ export class Render {
 
   // O espelho é o plano da rua onde o olhar bate, com a inclinação dali: na ponte ele sobe e deita junto com a pista.
   prepararReflexo(cam, plano) {
-    const c = this.camReflexo, e = cam.matrixWorld.elements, n = N1.set(0, plano ? Math.cos(plano.a) : 1, plano ? Math.sin(plano.a) : 0), p0 = P1.set(0, plano ? plano.y : 0, plano ? plano.z : 0);
+    const c = this.camReflexo, e = cam.matrixWorld.elements, th = plano?.th || 0, n = N1.set(plano ? -Math.sin(plano.a) * Math.sin(th) : 0, plano ? Math.cos(plano.a) : 1, plano ? Math.sin(plano.a) * Math.cos(th) : 0), p0 = P1.set(plano?.x || 0, plano ? plano.y : 0, plano ? plano.z : 0);
     const pos = V1.setFromMatrixPosition(cam.matrixWorld), frente = V2.set(-e[8], -e[9], -e[10]), cima = V3.set(e[4], e[5], e[6]), d = (pos.x - p0.x) * n.x + (pos.y - p0.y) * n.y + (pos.z - p0.z) * n.z;
     c.position.copy(pos).addScaledVector(n, -2 * d); frente.addScaledVector(n, -2 * frente.dot(n)); c.up.copy(cima).addScaledVector(n, -2 * cima.dot(n)); c.lookAt(frente.add(c.position)); c.near = cam.near; c.far = cam.far; c.updateMatrixWorld();
     const M = c.projectionMatrix.copy(cam.projectionMatrix); U.uReflexoM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(M).multiply(c.matrixWorldInverse);

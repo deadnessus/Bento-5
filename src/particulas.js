@@ -1,7 +1,7 @@
 // Água levantada pelos pneus, fumaça, faíscas, chuva fina e os clarões das luzes. Tudo em poucas chamadas de desenho.
 import * as THREE from 'three';
-import { U } from './materiais.js';
-import { altura } from './pista.js';
+import { U, CURVO } from './materiais.js';
+import { altura, GLSL_PONTE } from './pista.js';
 
 export class Particulas {
   constructor(cena, max = 560) {
@@ -9,8 +9,8 @@ export class Particulas {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     for (const x of [this.a, this.b, this.c]) x.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPos', this.a); g.setAttribute('iCor', this.b); g.setAttribute('iVel', this.c); this.g = g;
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uRuido: U.uRuido, uSol: U.uSol },
-      vertexShader: 'attribute vec4 iPos, iCor, iVel; varying vec2 q; varying vec4 vC; varying float vT; void main(){ q=position.xy; vC=iCor; vT=iVel.w; vec4 p=viewMatrix*vec4(iPos.xyz,1.); vec2 o=position.xy*iPos.w; if (iVel.w<0.) { vec3 v=(viewMatrix*vec4(iVel.xyz,0.)).xyz; vec2 d=normalize(v.xy+vec2(1e-4)); o=d*position.x*(iPos.w+length(v)*.012)+vec2(-d.y,d.x)*position.y*iPos.w*.35; } p.xy+=o; gl_Position=projectionMatrix*p; }',
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...CURVO, uRuido: U.uRuido, uSol: U.uSol },
+      vertexShader: GLSL_PONTE + 'attribute vec4 iPos, iCor, iVel; varying vec2 q; varying vec4 vC; varying float vT; void main(){ q=position.xy; vC=iCor; vT=iVel.w; float th; vec4 p=viewMatrix*vec4(curvarT(iPos.xyz,th),1.); vec2 o=position.xy*iPos.w; if (iVel.w<0.) { vec3 v=(viewMatrix*vec4(cos(th)*iVel.x-sin(th)*iVel.z,iVel.y,cos(th)*iVel.z+sin(th)*iVel.x,0.)).xyz; vec2 d=normalize(v.xy+vec2(1e-4)); o=d*position.x*(iPos.w+length(v)*.012)+vec2(-d.y,d.x)*position.y*iPos.w*.35; } p.xy+=o; gl_Position=projectionMatrix*p; }',
       fragmentShader: 'varying vec2 q; varying vec4 vC; varying float vT; uniform sampler2D uRuido; uniform float uSol; void main(){ float r=dot(q,q); if(r>1.) discard; if (vT<0.) { gl_FragColor=vec4(vC.rgb*(1.-r),0.); return; } float n=texture2D(uRuido,q*.16+vT).g; float a=vC.a*(1.-r)*(1.-r)*smoothstep(.15,.8,n+.25*(1.-r)); gl_FragColor=vec4(vC.rgb*mix(vec3(1.),vec3(2.5,1.9,1.7),uSol)*a,a); }' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.layers.set(1); cena.add(this.mesh);
   }
@@ -42,10 +42,10 @@ export class Chuva {
 
 /** Clarões redondos em volta de faróis e sirenes (aparecem também no retrovisor e no reflexo). */
 export class Clarao {
-  constructor(cena, max = 90) {
+  constructor(cena, max = 150) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.max = max; this.n = 0;
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); g.setAttribute('iPos', this.a); g.setAttribute('iCor', this.b); this.g = g;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 iPos; attribute vec3 iCor; varying vec2 q; varying vec3 c; void main(){ q=position.xy; c=iCor; vec4 p=viewMatrix*vec4(iPos.xyz,1.); p.xyz+=normalize(-p.xyz)*.25; p.xy+=position.xy*iPos.w*(1.+length(p.xyz)*.012); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 q; varying vec3 c; void main(){ float r=length(q); if(r>1.) discard; float a=pow(1.-r,3.)+.35*exp(-abs(q.y)*26.)*pow(1.-abs(q.x),2.)*(1.-r); gl_FragColor=vec4(c*a,1.); }' }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: CURVO, vertexShader: GLSL_PONTE + 'attribute vec4 iPos; attribute vec3 iCor; varying vec2 q; varying vec3 c; void main(){ q=position.xy; c=iCor; vec4 p=viewMatrix*vec4(curvar(iPos.xyz),1.); p.xyz+=normalize(-p.xyz)*.25; p.xy+=position.xy*iPos.w*(1.+length(p.xyz)*.012); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 q; varying vec3 c; void main(){ float r=length(q); if(r>1.) discard; float a=pow(1.-r,3.)+.35*exp(-abs(q.y)*26.)*pow(1.-abs(q.x),2.)*(1.-r); gl_FragColor=vec4(c*a,1.); }' }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 19; cena.add(this.mesh);
   }
   zerar() { this.n = 0; }

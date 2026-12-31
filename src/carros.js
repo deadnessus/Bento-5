@@ -107,7 +107,7 @@ export class Malha {
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.m, 4)); g.setIndex(this.i); return g;
   }
 }
-const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+export const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 
 /** Caixa com quinas chanfradas, para pegar brilho nas bordas. */
 export function caixa(w, h, d, r = 0.02) {
@@ -367,6 +367,8 @@ export function geometriaSombra(nome) {
   } else if (nome === 'cone') { bloco(0.40, 0.04, 0.40, 0, 0.02, 0); casco([[0.15, 0.03], [0.03, 0.70]].map(([r, y]) => Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r]; })));
   } else if (nome === 'cavalete') { for (const y of [0.50, 0.86]) bloco(1.5, 0.24, 0.12, 0, y, 0); for (const l of [1, -1]) bloco(0.05, 1.1, 0.24, l * 0.62, 0.55, 0);
   } else if (nome === 'tambor') { casco([0.02, 0.9].map((y) => Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2; return [Math.cos(a) * 0.29, y, Math.sin(a) * 0.29]; })));
+  } else if (nome === 'caixa') { bloco(1.2, 1.2, 1.2, 0, 0, 0); } else if (nome === 'foguete') { bloco(0.3, 0.3, 1.4, 0, 0, 0);
+  } else if (nome === 'bomba') { casco([0.03, 0.22, 0.70, 0.89].map((y) => { const r = Math.sqrt(Math.max(0.01, 0.193 - (y - 0.46) ** 2)); return Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r]; }); }));
   } else if (nome === 'tanque') {
     casco([-1.6, -1.4, 4.1, 4.3].map((z, i) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * Math.PI * 2, r = i % 3 ? 1.13 : 0.8; return [Math.cos(a) * r, 2.12 + Math.sin(a) * r, z]; })));
     bloco(2.24, 2.0, 1.84, 0, 1.6, -3.35); bloco(2.2, 0.5, 8.4, 0, 0.8, 0.1); for (const z of [-3.1, 2.3, 3.3]) for (const l of [1, -1]) roda(l * 1.02, 0.48, z, 0.3);
@@ -611,9 +613,9 @@ const TRECHO = {
 };
 /** Estragos do carro do jogador: frente, traseira, lado esquerdo e lado direito (0 a 1). */
 export const DANOS = { uDanos: { value: new THREE.Vector4() } };
-const GLSL_DANO = /* glsl */`uniform vec4 uDanos; varying vec3 vPc;
+const GLSL_DANO = /* glsl */`uniform vec4 uDanos; varying vec3 vPc; varying float vMeu; // os estragos são só do carro do jogador, que é sempre o primeiro da lista
   float ruidoD(vec3 p){ return sin(p.x*4.1+p.y*2.7)*sin(p.y*5.3+p.z*3.1)*.5+sin(p.z*7.7+p.x*6.1)*.3; }
-  float danoEm(vec3 p){ return max(max(uDanos.x*smoothstep(-1.1,-2.1,p.z),uDanos.y*smoothstep(1.2,2.1,p.z)),max(uDanos.z*smoothstep(-.45,-.85,p.x),uDanos.w*smoothstep(.45,.85,p.x))); }`;
+  float danoEm(vec3 p){ return vMeu*max(max(uDanos.x*smoothstep(-1.1,-2.1,p.z),uDanos.y*smoothstep(1.2,2.1,p.z)),max(uDanos.z*smoothstep(-.45,-.85,p.x),uDanos.w*smoothstep(.45,.85,p.x))); }`;
 
 export function materialCarro(texturas, verniz, dano = false) {
   const mat = verniz ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.045 }) : new THREE.MeshStandardMaterial();
@@ -623,7 +625,7 @@ export function materialCarro(texturas, verniz, dano = false) {
     fNormal: `{ float ra=length(vRoda.yz), fx=fwidth(vRoda.x); vec3 ex=normalize((viewMatrix*vec4(vEixo,0.)).xyz); // sulcos do pneu
       if (ra>.975) { float s=sin(vRoda.x*29.); normal=normalize(normal+ex*s*abs(s)*1.5*uNormal*(1.-smoothstep(.03,.10,fx))); diffuseColor.rgb*=1.-.75*uNormal*smoothstep(.55,.95,-cos(vRoda.x*29.)); } }` });
   if (dano) return iluminar(mat, { ...TRECHO, uniforms: { ...un, ...DANOS }, chave: 'carro-dano', fMat: 'material.clearcoat *= uPbr*pint*(1.-.8*arr_);', vPars: `${TRECHO.vPars} ${GLSL_DANO}`, fPars: `${TRECHO.fPars} ${GLSL_DANO} float arr_=0.;`,
-    vCorpo: `${TRECHO.vCorpo} vPc=position; { float d=danoEm(position); if (d>.02 && position.y>.2) { vec3 c=normalize(position-vec3(0.,.5,clamp(position.z,-1.4,1.4))); transformed -= c*d*(.045+.075*max(0.,ruidoD(position*1.3+2.))); } }`, // a lataria afunda onde bateu
+    vCorpo: `${TRECHO.vCorpo} vPc=position; vMeu=gl_InstanceID==0?1.:0.; { float d=danoEm(position); if (d>.02 && position.y>.2) { vec3 c=normalize(position-vec3(0.,.5,clamp(position.z,-1.4,1.4))); transformed -= c*d*(.045+.075*max(0.,ruidoD(position*1.3+2.))); } }`, // a lataria afunda onde bateu
     fCor: `${TRECHO.fCor} { float d=danoEm(vPc); if (d>.02) { // arranhões: a tinta sai e aparece o metal
       vec2 u=abs(vPc.x)>.72?vPc.zy:vec2(vPc.x,vPc.y+vPc.z*.6); float px=length(fwidth(u)), ma=texture2D(uRuido,u*.31+.3).r, r1=texture2D(uRuido,u*vec2(.07,.55)+.17).r, r2=texture2D(uRuido,u*vec2(.11,.42)+.61).g, r3=texture2D(uRuido,vec2(u.x*.33+u.y*.2,u.y*.5)+.8).b;
       float onde=smoothstep(.62-.30*d,.78-.30*d,ma), risco=max(max(1.-smoothstep(0.,.010+px*.5,abs(r1-.50)),1.-smoothstep(0.,.012+px*.5,abs(r2-.46))),.7*(1.-smoothstep(0.,.008+px*.5,abs(r3-.52))));
@@ -657,12 +659,12 @@ export function criarFrotas() {
     if (rodas) rodasFixas(m, md.eixos.map((z, i) => [z, md.roda[i]]), md.bitola[0], md.larguraRoda[0]);
     F[nome] = new Frota(m.geometria(), materialCarro(p.texturas(), verniz, nome === 'esporte'), max); F[nome].pinceis = p;
   };
-  fazer('esporte', 2048, pinturaEsporte, pecasEsporte, 1, true, false);
+  fazer('esporte', 2048, pinturaEsporte, pecasEsporte, 17, true, false); // o seu e os outros da corrida
   fazer('policia', 2048, pinturaPolicia, pecasPolicia, 14, true, false);
   fazer('seda', 1024, (p, md, s) => pinturaComum(p, md, s, false), (m, md, s) => pecasComum(m, md, s, false), 16, false, true);
   fazer('suv', 1024, (p, md, s) => pinturaComum(p, md, s, true), (m, md, s) => pecasComum(m, md, s, true), 12, false, true);
   for (const [n, f, q] of [['onibus', onibus, 6], ['caminhao', caminhao, 6], ['tanque', tanque, 2]]) { const o = f(); F[n] = new Frota(o.malha.geometria(), materialCarro(o.pincel.texturas(), false), q); F[n].pinceis = o.pincel; }
-  F.rodas = new Frota(geometriaRoda(), materialCarro(null, false), 60);
+  F.rodas = new Frota(geometriaRoda(), materialCarro(null, false), 72);
   for (const [n, f, q] of [['tambor', tambor, 18], ['cone', cone, 54], ['cavalete', cavalete, 10], ['estilhaco', estilhaco, 60]]) F[n] = new Frota(f().malha.geometria(), materialCarro(null, false), q);
   return F;
 }

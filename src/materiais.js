@@ -2,7 +2,7 @@
 // para a rua ter postes "infinitos", faróis e sirenes sem pesar no celular.
 import * as THREE from 'three';
 import { POSTE, LUZ_POSTE } from './luzes.js';
-import { GLSL_PONTE } from './pista.js';
+import { GLSL_PONTE, TABELA } from './pista.js';
 import { ACOSTAMENTO, TRILHO, BARREIRA, BOX } from './config.js';
 
 export const NPL = 8;    // luzes pontuais (lanterna, nitro, sirenes, bloqueio e as 2 das explosões)
@@ -24,14 +24,19 @@ export const U = {
   uSombra: { value: v4(NSOMBRA) }, uSombraT: { value: v3(NSOMBRA) },
   uRuido: { value: null },
   uPonteZ: { value: new THREE.Vector2(1e5, 1e5) }, // o meio das duas pontes à vista na cena
+  uLarg: { value: new THREE.Vector4(0, 7, 3.5, 2) }, uIlhaZ: { value: v4(2) }, uCurvaI: { value: new THREE.Vector2(0, 0) }, // as ruas da corrida: largura, quarteirões do meio e a tabela das curvas
+  uCurva: { value: (() => { const t = new THREE.DataTexture(new Float32Array(TABELA.n * 4), TABELA.n, 1, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })() },
+  uGiro: { value: 0 }, uFaixas: { value: new THREE.Vector2(1e5, 1e5) }, // para onde a rua aponta agora; o z das faixas quadriculadas da largada e da chegada
   uLugar: { value: new THREE.Vector3(0, 0, 1e5) }, // bloco do acostamento e trecho da cidade no zero da cena; meio do box
   uTrilho: { value: Array.from({ length: TRILHO.tiras }, () => 0) }, // borracha (+) e pedrisco (-) em cada tira da rua
   uAmasso: { value: v3(BARREIRA.max) },          // batidas na barreira: z, lado e fundura
   uChuva: { value: 0 }, uMolhado: { value: 1 },                        // 0: asfalto seco; 1: encharcado
-  uSolD: { value: new THREE.Vector3(-0.50, 0.27, -0.82).normalize() }, uSolC: { value: new THREE.Vector3() }, uSol: { value: 0 }, // sol: direção, cor e quanto dele ainda há
+  uSolD: { value: new THREE.Vector3(-0.50, 0.27, -0.82).normalize() }, uSolW: { value: new THREE.Vector3(-0.50, 0.27, -0.82).normalize() }, // uSolD: visto do carro (muda quando a rua faz curva); uSolW: no céu
+  uSolC: { value: new THREE.Vector3() }, uSol: { value: 0 }, // sol: direção, cor e quanto dele ainda há
   uSolM: { value: new THREE.Matrix4() }, uSolN: { value: 0 }, // mapa de sombra do sol
   uBuraco: { value: v4(NBURACO) },               // x, z, raio e fundura (negativa: cratera seca, sem água)
   uMancha: { value: v4(NMANCHA) },               // x, z, raio e calor (0 a 1) do asfalto queimado
+  uOleo: { value: v3(4) },                       // poças de óleo da corrida: x, z e raio
   uPassos: { value: 14 },                        // passos do raio dentro do buraco
   uPbr: { value: 1 },
   uNormal: { value: 1 },                         // liga o mapa de normais
@@ -42,6 +47,9 @@ export const U = {
   uPerto: { value: new THREE.Vector4(0, 0, 0, 0) },  // câmera do jogo: carro colado nela fica transparente
   uReflexo: { value: null }, uReflexoM: { value: new THREE.Matrix4() }, uReflexoLiga: { value: 1 }, uReflexoMip: { value: 5 },
 };
+
+/** O que um shader próprio precisa para acompanhar as curvas: junte aos uniforms e use GLSL_PONTE e curvar(). */
+export const CURVO = Object.fromEntries(['uPonteZ', 'uLarg', 'uIlhaZ', 'uCurva', 'uCurvaI'].map((k) => [k, U[k]]));
 
 // Onde fica cada coisa na rua: acostamento (0 zebra, 1 grama, 2 brita) e se o sol chega (na orla sim; no centro, os prédios tapam).
 export const GLSL_LUGAR = /* glsl */`
@@ -119,7 +127,7 @@ uniform vec3 uPoste;
 uniform vec4 uPL[${NPL}]; uniform vec3 uPLc[${NPL}];
 uniform vec4 uFarol[${NFAROL}]; uniform vec4 uFarolD[${NFAROL}]; uniform vec3 uFarolC[${NFAROL}];
 uniform sampler2D uRuido;
-varying vec3 vMundo;
+varying vec3 vMundo, vOlho; varying float vGiro; // vOlho: do ponto até a câmera, já descontada a curva da rua; vGiro: quanto a rua virou ali
 ${GLSL_UTIL}
 ${GLSL_PONTE}
 ${GLSL_LUGAR}
@@ -128,7 +136,7 @@ ${GLSL_SOMBRA_SOL}
 ${GLSL_RELEVO}
 vec3 pos_; // o ponto que recebe a luz: quase sempre a superfície; num buraco, o fundo dele
 // a pista da ponte tapa a luz dos postes para o que fica embaixo dela
-float livreDaPonte(vec3 p, vec3 D){ float h=alturaRua(p.z); if (h<.6 || p.y>h-.5) return 1.; return smoothstep(15.2,15.8,abs(p.x+D.x*(h-p.y)/max(D.y,.05))); }
+float livreDaPonte(vec3 p, vec3 D){ float h=alturaRua(p.z); if (h<.6 || p.y>h-.5) return 1.; return smoothstep(15.2,15.8,abs(p.x+D.x*(h-p.y)/max(D.y,.05))-uLarg.x); }
 `;
 
 const LUZES = /* glsl */`
@@ -140,13 +148,13 @@ const LUZES = /* glsl */`
     float lado = l==0 ? 1. : -1., desl = l==0 ? 0. : ${(POSTE.passo / 2).toFixed(1)};
     float k = floor((pos_.z-desl)/${POSTE.passo.toFixed(1)});
     for (int i=0; i<2; i++) {
-      float zP = desl + ${POSTE.passo.toFixed(1)}*(k+float(i)); vec3 L = vec3(lado*${POSTE.x}, ${POSTE.y}+alturaRua(zP), zP) - pos_;
+      float zP = desl + ${POSTE.passo.toFixed(1)}*(k+float(i)); vec3 L = vec3(lado*posteX(zP), ${POSTE.y}+alturaRua(zP), zP) - pos_;
       float d2 = dot(L,L); vec3 D = L*inversesqrt(d2);
       float a = smoothstep(.30,.92,D.y); // mais forte embaixo do poste, para a sombra ficar definida
       if (a>0.) {
         a *= livreDaPonte(pos_, D)*SOMBRA_LOCAL(D);
         if (nS>.5) a *= sombraPoste(pS-L-pos_, 2.*(k+float(i))+float(l), nS);
-        ACENDE(D, uPoste*(a*sombraRua*860./(d2+4.)))
+        ACENDE(D, uPoste*(a*sombraRua*(860.+90.*uLarg.x)/(d2+4.)))
       }
     }
   }
@@ -164,12 +172,14 @@ const LUZES = /* glsl */`
 #include <lights_fragment_end>
 `;
 
-/** Liga a iluminação da rua num material padrão do three.js. t = trechos de shader extras. */
+const VISTA = THREE.ShaderChunk.lights_fragment_begin.replace('normalize( vViewPosition )', 'normalize( mat3( viewMatrix )*vOlho )');
+
+/** Liga a iluminação da rua num material padrão do three.js. t = trechos de shader extras. t.alarga: cenário que acompanha a largura da rua. */
 export function iluminar(mat, t = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, t.uniforms || {});
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vMundo;\n${t.vPars || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vMundo, vOlho; varying float vGiro;\n${GLSL_PONTE}\n${t.vPars || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${t.vNormal || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${t.vCorpo || ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -178,7 +188,9 @@ export function iluminar(mat, t = {}) {
           mundo_ = instanceMatrix*mundo_;
         #endif
         vMundo = (modelMatrix*mundo_).xyz;
-        ${t.vFim || ''}`);
+        ${t.vFim || ''}
+        ${t.alarga ? `vMundo = ${t.alarga};` : ''}
+        mvPosition = viewMatrix*vec4(vMundo,1.); { vec3 t_ = curvarT(vMundo, vGiro), o_ = cameraPosition-t_; float c_ = cos(vGiro), s_ = sin(vGiro); vOlho = vec3(c_*o_.x+s_*o_.z, o_.y, c_*o_.z-s_*o_.x); gl_Position = projectionMatrix*viewMatrix*vec4(t_,1.); }`); // a luz e a sombra são contadas na rua reta; só o desenho vai para o lugar da curva
     let f = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}\n${t.fPars || ''}\n#define SOMBRA_LOCAL(D) ${t.sombraLocal || '1.'}`)
       .replace('#include <map_fragment>', `pos_ = vMundo; float sombraRua = 1.; vec3 nLocal = vec3(0.); float rug_ = roughness, met_ = metalness;\n#include <map_fragment>\n${t.fCor || ''}\nnLocal *= uNormal;`)
@@ -187,6 +199,7 @@ export function iluminar(mat, t = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${t.fNormal || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${t.fBrilho || ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${t.fMat || ''}`)
+      .replace('#include <lights_fragment_begin>', VISTA)
       .replace('#include <lights_fragment_end>', LUZES)
       .replace('#include <opaque_fragment>', `${t.fFim || ''}\n#include <opaque_fragment>`);
     sh.fragmentShader = f;

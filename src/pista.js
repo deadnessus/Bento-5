@@ -62,6 +62,8 @@ export function faixa(i, s) { const n = P.porLado, d = i >= n; return (d ? 1 : -
 export const rumoDaFaixa = (x, s) => (P.ilhas.length ? (x < 0 ? -1 : 1) * (ilha(s + 1) - ilha(s - 1)) * 0.5 : 0);
 /** A curva daqui: 1/raio, positiva para a direita. */
 export function curvatura(s) { for (const c of P.curvas) if (s > c.a && s < c.b) return c.k * liso(Math.min(s - c.a, c.b - s) / CURVA.rampa); return 0; }
+/** Onde fica a lâmpada do poste: na rua larga o braço dele é mais comprido. */
+export const posteX = (s) => 7.3 + 0.62 * P.E + ilha(s);
 /** Para onde a rua aponta (radianos para a direita), somando todas as curvas desde o começo. */
 export function rumo(s) { const R = P.rumo; if (!R) return 0; const k = Math.min(R.length - 1.001, Math.max(0, s / CURVA.passo)), i = Math.floor(k); return R[i] + (R[i + 1] - R[i]) * (k - i); }
 /** Quantos metros da linha do meio o carro anda a cada metro que roda: por dentro da curva o caminho é mais curto. */
@@ -120,9 +122,10 @@ float ladeiraRua(float z){ float d=ateAPonte(z), t=clamp((${f(MEIA)}-abs(d))/${f
 // o quarteirão no meio da rua (uIlhaZ: z do meio, meio comprimento, meia largura) e quanto a rua é mais larga (uLarg: extra, meia rua, faixa, faixas por lado)
 float ilha(float z){ float r=0.; for (int i=0;i<2;i++) { float t=clamp((uIlhaZ[i].y-abs(z-uIlhaZ[i].x))/${f(ILHA.rampa)},0.,1.); r=max(r,uIlhaZ[i].z*t*t*(3.-2.*t)); } return r; }
 float largo(float z){ return uLarg.x+ilha(z); }
+float posteX(float z){ return 7.3+.62*uLarg.x+ilha(z); }
 // leva o cenário da rua de 4 faixas para a largura daqui. x acima de 500: já está no lugar certo (coisas em cima do quarteirão)
 vec3 alargar(vec3 p){ if (p.x>500.) return vec3(p.x-1000.,p.yz); float a=abs(p.x); p.x=(p.x<0.?-1.:1.)*(a+ilha(p.z)+uLarg.x*min(1.,a/3.8)); return p; }
 // entorta a rua nas curvas. As contas de luz e sombra são feitas antes, na rua reta
-vec3 curvarT(vec3 p, out float th){ th=0.; if (uCurvaI.y<.5) return p; float d=uCurvaI.x-p.z, i=clamp(floor(d/${f(CURVA.passo)}),0.,${f(TABELA.n - 1)}), r=d-i*${f(CURVA.passo)}; vec4 t=texelFetch(uCurva,ivec2(int(i),0),0); th=t.z+t.w*r; float m=t.z+t.w*r*.5, x=clamp(p.x,-420.,150.); return vec3(t.x+sin(m)*r+cos(th)*x, p.y, t.y-cos(m)*r+sin(th)*x); }
+vec3 curvarT(vec3 p, out float th){ th=0.; if (uCurvaI.y<.5) return p; float d=uCurvaI.x-p.z, i=clamp(floor(d/${f(CURVA.passo)}),0.,${f(TABELA.n - 1)}), r=d-i*${f(CURVA.passo)}; vec4 t=texelFetch(uCurva,ivec2(int(i),0),0); th=t.z+t.w*r; float m=t.z+t.w*r*.5; return vec3(t.x+sin(m)*r+cos(th)*p.x, p.y, t.y-cos(m)*r+sin(th)*p.x); }
 vec3 curvar(vec3 p){ float th; return curvarT(p,th); }
 `;

@@ -1,6 +1,7 @@
 // Marcas de borracha: cada pneu que escorrega deixa um rastro preto que fica no asfalto. Um desenho só para todas.
 import * as THREE from 'three';
-import { altura } from './pista.js';
+import { altura, GLSL_PONTE } from './pista.js';
+import { CURVO } from './materiais.js';
 
 export class Marcas {
   constructor(cena, max = 1100) {
@@ -8,7 +9,7 @@ export class Marcas {
     this.p = new THREE.BufferAttribute(new Float32Array(max * 12), 3); this.a = new THREE.BufferAttribute(new Float32Array(max * 12), 3); for (const x of [this.p, this.a]) x.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.p); g.setAttribute('aM', this.a); g.setIndex(I);
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, // escurece o que está embaixo, como a borracha faz
-      vertexShader: 'attribute vec3 aM; varying vec3 vM; varying float vD; void main(){ vM=aM; vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }',
+      uniforms: CURVO, vertexShader: GLSL_PONTE + 'attribute vec3 aM; varying vec3 vM; varying float vD; void main(){ vM=aM; vec4 p=viewMatrix*vec4(curvar((modelMatrix*vec4(position,1.)).xyz),1.); vD=-p.z; gl_Position=projectionMatrix*p; }',
       fragmentShader: 'varying vec3 vM; varying float vD; void main(){ float u=vM.x, b=smoothstep(1.,.72,abs(u))*(.80+.20*cos(u*15.)); gl_FragColor=vec4(vec3(1.-.80*vM.y*b*smoothstep(190.,60.,vD)),1.); }' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.layers.set(1); cena.add(this.mesh); this.limpar(0);
   }
