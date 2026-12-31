@@ -1,0 +1,27 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Estúdio dos carros</title>
+<style>@font-face{font-family:Overpass;font-weight:800;src:url(../fonts/overpass-800.woff2)}@font-face{font-family:Overpass;font-weight:900;src:url(../fonts/overpass-900.woff2)}body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { U, criarRuido } from '../src/materiais.js';
+import { criarFrotas, MODELOS } from '../src/carros.js';
+const q = new URLSearchParams(location.search), nome = q.get('carro') || 'esporte';
+await Promise.all([document.fonts.load('800 20px Overpass'), document.fonts.load('900 20px Overpass')]);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1; document.body.append(r.domElement);
+const cena = new THREE.Scene(); cena.background = new THREE.Color(0x23262c);
+const amb = new THREE.Scene(); amb.background = new THREE.Color(0x2a2f38);
+const cx = (w, h, d, x, y, z, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(i, i, i) })); m.position.set(x, y, z); amb.add(m); };
+cx(6, .2, 12, 0, 7, 0, 7); cx(.2, 3, 10, 9, 3, 0, 4); cx(.2, 3, 10, -9, 3, 0, 4); cx(20, .1, 20, 0, -.4, 0, .05); cx(8, 2, .2, 0, 3, 11, 3);
+cena.environment = new THREE.PMREMGenerator(r).fromScene(amb, .03).texture;
+let a = 7; U.uRuido.value = criarRuido(() => (a = (a * 16807) % 2147483647) / 2147483647); U.uPoste.value.set(0, 0, 0);
+const chao = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x33363c, roughness: .6 })); chao.rotation.x = -Math.PI / 2; cena.add(chao);
+const F = criarFrotas(), f = F[nome], M = new THREE.Matrix4(); cena.add(f.mesh, F.rodas.mesh);
+f.zerar(); f.por(M.identity(), new THREE.Color(q.get('cor') || '#c8102e'), .1, 1, 1, .4); f.pronto(); F.rodas.zerar();
+const md = MODELOS[nome]; if (md && nome !== 'seda' && nome !== 'suv') md.eixos.forEach((z, e) => { for (const l of [1, -1]) { M.compose(new THREE.Vector3(l * md.bitola[e], md.roda[e], z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, l < 0 ? Math.PI : 0, 0)), new THREE.Vector3(md.larguraRoda[e], md.roda[e], md.roda[e])); F.rodas.por(M, new THREE.Color(1, 1, 1)); } });
+F.rodas.pronto();
+const cam = new THREE.PerspectiveCamera(30, innerWidth / 2 / (innerHeight / 2), .1, 100), D = nome === 'onibus' || nome === 'caminhao' ? 2.3 : 1;
+r.setScissorTest(true); const W = innerWidth / 2, H = innerHeight / 2;
+[[5.5, 2.6, 7.5], [-6, 2.0, -7], [9.5, 1.6, .2], [0.01, 2.6, 9]].forEach(([x, y, z], i) => { cam.position.set(x * D, y * D, z * D); cam.lookAt(0, .55 * D, 0); r.setViewport((i % 2) * W, (i < 2 ? 1 : 0) * H, W, H); r.setScissor((i % 2) * W, (i < 2 ? 1 : 0) * H, W, H); r.render(cena, cam); });
+if (q.has('desenho')) { document.body.innerHTML = ''; document.body.append(f.pinceis.c); f.pinceis.c.style.width = '100%'; }
+document.title = 'pronto ' + f.mesh.geometry.index.count / 3; window.pronto = true;
+</script></html>
