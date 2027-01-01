@@ -72,7 +72,7 @@ export class Render {
         }
         // sirenes e lanternas: integral exata da luz pontual na névoa
         for (int i=0;i<${NPL};i++) if (uPL[i].w>0.) { vec3 v=curvar(uPL[i].xyz)-uCam; float b=dot(v,rd), h=sqrt(max(dot(v,v)-b*b,.12)); som+=uPLc[i]*((atan((dist-b)/h)+atan(b/h))/h*(i>5?.0011:.0045)*exp(-max(b,0.)*uNevoa)); }
-        // raios do sol: anda do ponto até o sol na tela e soma onde dá para ver o céu (árvores e morros cortam o raio)
+        // raios do sol: anda do ponto até o sol na tela e soma onde dá para ver o céu (prédios, árvores e morros cortam o raio)
         if (uSolT.w>.01) { vec2 r=uSolT.xy-vUv; r*=min(1.,.75/max(length(r),.001)); float s=0.; for (int i=0;i<12;i++) { vec2 u=vUv+r*(float(i)+ig)/12.; if (max(abs(u.x-.5),abs(u.y-.5))<.5) s+=step(.99999,textureLod(tProf,u,0.).r)*(1.-float(i)/15.); } vec2 q=(vUv-uSolT.xy)*vec2(uSolT.z,1.); som+=vec3(1.,.74,.46)*uSolT.w*(s/12.)*exp(-dot(q,q)*2.6); }
         gl_FragColor=vec4(max(som,vec3(0.)),dist);
       }`, { NL: 8, NS: 3 });

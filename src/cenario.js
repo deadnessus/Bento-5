@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { iluminar, GLSL_LUGAR } from './materiais.js';
 import { Malha } from './carros.js';
-import { naPonte, noBox, ilha, trechoTemPonte } from './pista.js';
+import { naPonte, ilha, trechoTemPonte } from './pista.js';
 import { PISTA, CURVA } from './config.js';
-import { PLATEIA } from './campo.js';
+import { PLATEIA } from './cidade.js';
 import { painel } from './mundo.js';
 
 const C = PISTA.trecho;
@@ -55,11 +55,10 @@ export function materialTorcida() {
 export function torcida(o, r, l, z) {
   const { x0, dx, dy, y0, degraus } = PLATEIA; for (let f = 0; f < degraus; f++) for (let c = 0; c < 32; c++) { const zc = -11.2 + c * 0.72; if (r() > 0.46 - f * 0.016 || Math.abs(Math.abs(zc) - 4.45) < 0.7) continue; const k = r(), e = 0.96 + r() * 0.2; o.push(['torcida', M4(l * (x0 + f * dx + 0.26), y0 + f * dy + 0.02, z + zc + (r() - 0.5) * 0.16, e, e, e, l * Math.PI / 2 + (r() - 0.5) * 0.7), { iCor: k < 0.22 ? [0.72, 0.10, 0.07] : k < 0.42 ? [0.80, 0.56, 0.05] : k < 0.58 ? [0.06, 0.20, 0.55] : k < 0.72 ? [0.72, 0.72, 0.68] : k < 0.84 ? [0.05, 0.38, 0.16] : [0.35 + r() * 0.3, 0.2, 0.4] }]); }
 }
-/** Onde ficam as arquibancadas (a: começo, b: fim, l: lado). Na corrida: na largada e nas curvas. Na fuga: em alguns trechos de campo aberto. Sempre longe das pontes; o box fica do lado direito, por isso na corrida elas ficam do esquerdo. */
+/** Onde ficam as arquibancadas (a: começo, b: fim, l: lado): só na corrida, na areia da praia, perto da largada e das curvas. Sempre longe das pontes. */
 export function arquibancadas(P, bairro) {
-  if (P.plateias) return P.plateias; const L = [], T = PLATEIA.comp;
-  if (!P.corrida) { for (let n = 0; n < 1200; n++) { const m = n % 12, q = { 0: [36, 3, -1], 2: [24, 2, 1], 5: [60, 3, -1], 9: [48, 2, 1] }[m]; if (!q) continue; const a = n * C + q[0], b = a + q[1] * T; if (!naPonte(a, 16) && !naPonte(b, 16) && !noBox(a, 20) && !noBox(b, 20)) L.push({ a, b, l: q[2] }); } return (P.plateias = L); }
-  const livre = (a, b) => { for (let s = a - 6; s <= b + 6; s += 6) if (naPonte(s, 14) || ilha(s) > 0) return false; return !L.some((q) => a < q.b + 14 && b > q.a - 14); }, tentar = (a, k) => { if (livre(a, a + k * T)) L.push({ a, b: a + k * T, l: -1 }); };
+  if (P.plateias) return P.plateias; const L = [], T = PLATEIA.comp; if (!P.corrida) return (P.plateias = L);
+  const livre = (a, b) => { for (let s = a - 6; s <= b + 6; s += 6) if (naPonte(s, 14) || ilha(s) > 0 || bairro(Math.floor(s / C)) !== 'orla') return false; return !L.some((q) => a < q.b + 14 && b > q.a - 14); }, tentar = (a, k) => { if (livre(a, a + k * T)) L.push({ a, b: a + k * T, l: -1 }); };
   for (let v = -1; v <= P.voltas + 1; v++) { const d = v * P.volta, l = P.largada + d; tentar(l - 60, 3); tentar(l + 30, 3); for (const c of P.curvas1) if (c.a >= P.largada && c.a < P.largada + P.volta) tentar((c.a + c.b) / 2 + d - T, 2); } return (P.plateias = L);
 }
 

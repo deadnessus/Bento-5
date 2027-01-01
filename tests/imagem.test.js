@@ -9,5 +9,5 @@ test('mudar o tamanho da tela só acontece no começo do desenho, no mesmo quadr
 test('as qualidades mais leves ficam prontas na abertura', () => { assert.match(ler('main.js'), /R\.aquecer\(cam/); assert.match(ler('main.js'), /await efeitosProntos/); });
 test('nada de ar quente nem de câmera tremendo na pista lisa', () => { assert.doesNotMatch(ler('render.js'), /uCalor|uOnda/); assert.match(ler('main.js'), /const q = tremor \* tremor \* 0\.35 \+ \(j\.ar > 0\.1 \? 0 : j\.vibra \* 0\.032\);/); });
 test('nenhum comentário de linha do desenho engole código (foi assim que as gotas da chuva sumiram)', () => {
-  for (const f of ['render.js', 'mundo.js', 'materiais.js', 'cenario.js']) for (const l of ler(f).split('\n')) { const c = l.replace(/https?:\/\//g, '').split(/\s\/\/\s/)[1]; if (c) assert.doesNotMatch(c, /;\s*(if \(|vec\d |float )/, `${f}: ${l.slice(0, 90)}`); }
+  for (const f of ['render.js', 'mundo.js', 'materiais.js', 'cenario.js', 'cidade.js', 'plantas.js']) for (const l of ler(f).split('\n')) { const c = l.replace(/https?:\/\//g, '').split(/\s\/\/\s/)[1]; if (c) assert.doesNotMatch(c, /;\s*(if \(|vec\d |float )/, `${f}: ${l.slice(0, 90)}`); }
 });

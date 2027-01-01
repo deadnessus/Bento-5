@@ -553,7 +553,7 @@ function onibus() {
   p.forma('lados', [[-5.8, 1.55], [5.7, 1.55], [5.7, 2.62], [-5.8, 2.62]], ...VIDRO, 0.08);
   p.forma('tras', [[-1.05, 1.75], [1.05, 1.75], [1.05, 2.6], [-1.05, 2.6]], ...VIDRO, 0.08); p.forma('tras', [[-1.2, 0.3], [1.2, 0.3], [1.2, 1.25], [-1.2, 1.25]], '#f4b400', Pincel.mat(0.4, 0.1, 0)); p.forma('tras', [[-0.8, 0.6], [0.8, 0.6], [0.8, 1.1], [-0.8, 1.1]], ...FOSCO);
   for (let z = -5.8; z < 6; z += 1.45) p.risco('lados', [[z, 0.42], [z, 1.42]], 0.012); p.risco('lados', [[-6, 1.46], [6, 1.46]], 0.02, 1); // emendas da chapa
-  p.texto('tras', 0, 1.5, 0.15, 'LINHA 12 · RETA', '#0d2b5c', Pincel.mat(0.4, 0, 0)); p.texto('lados', 1.2, 0.72, 0.42, 'EXPRESSO SERRA', '#0d2b5c', Pincel.mat(0.4, 0, 0));
+  p.texto('tras', 0, 1.5, 0.15, 'LINHA 12 · RETA', '#0d2b5c', Pincel.mat(0.4, 0, 0)); p.texto('lados', 1.2, 0.72, 0.42, 'EXPRESSO ORLA', '#0d2b5c', Pincel.mat(0.4, 0, 0));
   p.forma('frente', [[-1.1, 1.3], [1.1, 1.3], [1.1, 2.55], [-1.1, 2.55]], ...VIDRO, 0.08);
   for (let i = 0; i < 9; i++) for (const l of [1, -1]) { const g = new THREE.PlaneGeometry(1.08, 0.86); g.rotateY(l * Math.PI / 2); m.por(g, i % 4 === 2 ? [0.075, 0.085, 0.10] : [0.10, 0.084, 0.060], [0, 0, 0.1, BRILHO.janela], M4(l * 1.256, 2.1, -5.0 + i * 1.24)); }
   for (const l of [1, -1]) { m.por(caixa(0.16, 0.42, 0.03, 0.01), [1, 0.03, 0.02], [0, 0, 0.3, BRILHO.lanterna], M4(l * 1.08, 1.45, 6.01)); m.por(caixa(0.3, 0.16, 0.03, 0.01), [1, 0.95, 0.84], [0, 0, 0.3, BRILHO.farol], M4(l * 0.9, 0.85, -6.01)); }

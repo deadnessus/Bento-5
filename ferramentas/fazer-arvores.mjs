@@ -1,10 +1,10 @@
 // Tira a "foto" de cada árvore 3D do jogo, para desenhar as que estão longe com um retângulo só.
-// Uso: node ferramentas/fazer-arvores.mjs   (rode de novo se mudar a árvore em src/campo.js ou as folhas)
+// Uso: node ferramentas/fazer-arvores.mjs   (rode de novo se mudar a árvore em src/plantas.js ou as folhas)
 // Sai em texturas/: arvores-cor.jpg (a cor) e arvores-relevo.jpg (R e G: inclinação; B: recorte). Quatro quadros lado a lado: redonda, redonda de lado, alta, alta de lado.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module'; import { execFileSync } from 'node:child_process';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), { chromium } = createRequire(import.meta.url)('playwright'), TIPO = { '.js': 'text/javascript', '.jpg': 'image/jpeg', '.html': 'text/html' };
 const pagina = `<!doctype html><script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/loaders/GLTFLoader.js":"/vendor/three/GLTFLoader.min.js"}}</script><script type="module">
-import * as THREE from 'three'; import { geometriaArvore, ARVORES, FORMAS } from '/src/campo.js'; import { sorteador } from '/src/jogo.js';
+import * as THREE from 'three'; import { geometriaArvore, ARVORES, FORMAS } from '/src/plantas.js'; import { sorteador } from '/src/jogo.js';
 const W = 1024, H = 1536, r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, alpha: true }); r.setSize(W * 4, H); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setClearColor(0, 0); r.autoClear = false;
 const L = new THREE.TextureLoader(), [cor, rel] = await Promise.all(['cor', 'relevo'].map((n) => L.loadAsync('/texturas/folhas-' + n + '.jpg'))); for (const t of [cor, rel]) { t.anisotropy = 16; }
 const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { tCor: { value: cor }, tRel: { value: rel }, qual: { value: 0 } },

@@ -1,4 +1,4 @@
-// A forma da rua. A pista é plana, menos nas pontes: a cada 6 trechos ela sobe, passa por cima de um rio e desce.
+// A forma da rua. A avenida é plana, menos nas pontes: a cada 6 trechos ela sobe, passa por cima de um canal e desce.
 // Só contas: as regras (jogo.js), o cenário (mundo.js), as sombras e o shader (GLSL_PONTE, em materiais.js) usam a mesma curva.
 import { PISTA, PONTE, ACOSTAMENTO, BOX, ILHA, CURVA, CORRIDA } from './config.js';
 import { sorteador } from './sorte.js';
@@ -7,6 +7,7 @@ const C = PISTA.trecho, CADA = PONTE.cada * C, PRIMEIRA = PONTE.primeira * C + C
 
 /** O meio da ponte mais próxima de s (sempre existe uma, mesmo que esteja longe). */
 export const centroDaPonte = (s) => PRIMEIRA + Math.round((s - PRIMEIRA) / CADA) * CADA;
+export const naOrla = (s) => (((Math.floor(s / PISTA.trecho) % 12) + 12) % 12) < 7; // a cada 12 trechos, 7 são na beira da praia; os outros, no centro, com prédios dos dois lados
 export const trechoTemPonte = (n) => (((n - PONTE.primeira) % PONTE.cada) + PONTE.cada) % PONTE.cada === 0;
 /** s está na ponte ou a menos de "folga" metros dela? */
 export const naPonte = (s, folga = 0) => Math.abs(s - centroDaPonte(s)) < MEIA + folga;
@@ -37,7 +38,7 @@ export const barreira = (s) => (acostamento(s) === 'brita' && !noBox(s, 12) ? 'p
 /** De quantos em quantos trechos a rua se repete igual: a fuga começa sempre no mesmo ponto do desenho. */
 export const REPETE = 84;
 
-// ---------- qual pista está em uso: a estrada reta da fuga ou as ruas da corrida ----------
+// ---------- qual pista está em uso: a avenida reta da fuga ou as ruas da corrida ----------
 // s: metros andados pela rua; x: metros para o lado (o zero é o meio da rua). Na corrida a rua fica mais larga (E), faz curvas
 // e, em alguns lugares, um quarteirão no meio (a "ilha") separa duas ruas lado a lado.
 const FUGA = { corrida: false, volta: 0, E: 0, HW: 7, porLado: 2, w: 3.5, ilhas: [], curvas: [], ruas: null, rumo: null };
@@ -75,11 +76,11 @@ export function rumo(s) { const R = P.rumo; if (!R) return 0; const k = Math.min
 export const atalho = (x, s) => (P.curvas.length ? 1 / Math.max(0.6, 1 - curvatura(s) * x) : 1);
 export const ruaEm = (s) => (P.ruas ? P.ruas.find((r) => s < r.fim) || P.ruas[P.ruas.length - 1] : null);
 
-const NOMES_DE_RUA = ['Reta do Vale', 'Curva do Riacho', 'Estrada da Serra', 'Reta dos Ipês', 'Estrada do Moinho', 'Subida do Sol', 'Estrada da Fazenda', 'Reta das Mangueiras', 'Estrada do Lago', 'Descida da Lua', 'Estrada do Bosque'];
-const PARES = [['Estrada das Caixas', 'Atalho do Trovão'], ['Beira do Rio', 'Trilha do Pasto'], ['Caminho do Feno', 'Caminho das Pedras'], ['Atalho da Mata', 'Estrada da Capela'], ['Trilha do Lobo', 'Estrada do Pomar']];
+const NOMES_DE_RUA = ['Avenida Beira-Mar', 'Rua do Farol', 'Avenida Central', 'Rua dos Letreiros', 'Rua da Estação', 'Avenida do Sol', 'Rua do Mercado', 'Avenida das Palmeiras', 'Rua do Porto', 'Avenida da Lua', 'Rua dos Ipês'];
+const PARES = [['Rua das Caixas', 'Rua do Atalho'], ['Rua do Canal', 'Rua do Museu'], ['Rua da Feira', 'Rua do Cinema'], ['Rua do Coreto', 'Rua da Praça'], ['Rua do Circo', 'Rua da Banda']];
 
 /**
- * Monta o circuito da corrida: uma volta em volta dos morros, que termina de novo na largada.
+ * Monta o circuito da corrida: uma volta em torno da cidade, com o mar do lado de fora, que termina de novo na largada.
  * A volta tem duas metades com as mesmas curvas; cada uma gira meia-volta, e por isso o fim encaixa certinho no começo.
  * A mesma semente e o mesmo número de pilotos dão sempre a mesma pista, em qualquer aparelho.
  */
@@ -88,7 +89,7 @@ export function criarPista(semente, pilotos = 8) {
   const V = CORRIDA.volta * C, M = V / 2, l0 = CORRIDA.largada, F = MEIA + 26, G = CURVA.rampa; // M: o tamanho de meia volta
   const p = { corrida: true, semente, pilotos, volta: V, voltas: CORRIDA.voltas, E: HW - 7, HW, porLado, w: HW / porLado, ilhas1: [], curvas1: [], ilhas: [], curvas: [], ruas: [], largada: l0, chegada: l0 + V * CORRIDA.voltas, box: { cada: CORRIDA.volta, primeira: CORRIDA.box } };
   const entre = (a, b) => a + (b - a) * r(), comp = (ang, raio) => Math.abs(ang) * raio + G, meiaVolta = []; const curva = (a, ang, raio) => { const b = a + comp(ang, raio); meiaVolta.push({ a, b, k: Math.sign(ang) / raio }); return b; };
-  // 1ª rua depois da largada: a curva grande. Pode ser uma só, duas seguidas ou um "S" que abre para fora e volta para dentro
+  // 1ª rua depois da largada: a curva grande. Pode ser uma só, duas seguidas ou um "S" que abre para o mar e volta para dentro
   const a1 = PRIMEIRA + F, livre = CADA - 2 * F, tipo = ['uma', 'duas', 's'][Math.floor(r() * 3)], menor = tipo === 's' ? entre(0.70, 0.84) : entre(0.45, 0.84), falta = Math.PI - menor; let fundo = 0;
   if (tipo === 'uma') { const raio = fundo = Math.min(entre(180, 215), (livre - G - 8) / falta); curva(a1 + (livre - comp(falta, raio)) * r(), falta, raio); }
   else if (tipo === 'duas') { const q = falta * entre(0.42, 0.58), ra = entre(150, 215), rb = Math.min(entre(150, 240), (livre - comp(q, ra) - 40 - G) / (falta - q)); const sobra = livre - comp(q, ra) - comp(falta - q, rb) - 24; const b = curva(a1 + sobra * 0.3 * r(), q, ra); curva(b + 24 + sobra * 0.6 * r(), falta - q, rb); }

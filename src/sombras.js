@@ -8,7 +8,7 @@ import { ALARGA_POSTE } from './mundo.js';
 import { POSTE, LUZ_POSTE, ENTRE_POSTES, referencia, posteNaVista, casaDoPoste } from './luzes.js';
 import { geometriaSombra } from './carros.js';
 
-const ARVORES = ['arvore', 'alta', 'moita'];
+const ARVORES = ['arvore', 'alta', 'moita', 'palmeira'];
 
 const TIPOS = ['esporte', 'policia', 'seda', 'suv', 'onibus', 'caminhao', 'tanque', 'tambor', 'cone', 'cavalete', 'caixa', 'foguete', 'bomba'], NLUZ = NFAROL + 1; // a última casa é a do sol
 const SOL = { larg: 26, alt: 19, longe: 150 }, V = new THREE.Vector3(), W = new THREE.Vector3();
@@ -22,11 +22,11 @@ export class Sombras {
     this.mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: FS, side: THREE.BackSide, colorWrite: false });
     // o cenário acompanha a largura da rua, com a mesma conta do desenho
     const fixo = (conta) => new THREE.ShaderMaterial({ uniforms: CURVO, vertexShader: `${GLSL_PONTE} void main(){ vec3 vMundo=(instanceMatrix*vec4(position,1.)).xyz; vMundo=${conta}; gl_Position=projectionMatrix*viewMatrix*vec4(vMundo,1.); }`, fragmentShader: FS, side: THREE.BackSide, colorWrite: false }); this.matFixo = fixo('alargar(vMundo)'); this.matPoste = fixo(ALARGA_POSTE);
-    this.matArvore = new THREE.ShaderMaterial({
-      uniforms: { ...CURVO, tRel: { value: mundo.T.folhasRel } }, side: THREE.DoubleSide, colorWrite: false,
-      vertexShader: `${GLSL_PONTE} attribute vec4 aMat; varying vec3 v; void main(){ v=vec3(uv*.5+vec2(0.,.5),aMat.x); gl_Position=projectionMatrix*viewMatrix*vec4(alargar((instanceMatrix*vec4(position,1.)).xyz),1.); }`,
+    const planta = (tRel, uv) => new THREE.ShaderMaterial({
+      uniforms: { ...CURVO, tRel: { value: tRel } }, side: THREE.DoubleSide, colorWrite: false,
+      vertexShader: `${GLSL_PONTE} attribute vec4 aMat; varying vec3 v; void main(){ v=vec3(${uv},aMat.x); gl_Position=projectionMatrix*viewMatrix*vec4(alargar((instanceMatrix*vec4(position,1.)).xyz),1.); }`,
       fragmentShader: 'varying vec3 v; uniform sampler2D tRel; void main(){ if (v.z>.5 && v.z<1.5 && texture2D(tRel,v.xy).b<.40) discard; gl_FragColor=vec4(1.); }',
-    });
+    }); this.matArvore = planta(mundo.T.folhasRel, 'uv*.5+vec2(0.,.5)'); this.matPalmeira = planta(mundo.T.palmeiraRel, 'uv');
     this.geo = Object.fromEntries(TIPOS.map((t) => [t, geometriaSombra(t)])); this.cubo = new THREE.BoxGeometry(1, 1, 1);
   }
 
@@ -40,7 +40,7 @@ export class Sombras {
     for (let i = 0; i < n; i++) {
       const poste = i < q.postes, sol = i === n - 1, cena = new THREE.Scene(), malha = (g, mat, max) => { const m = new THREE.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.visible = false; cena.add(m); return m; };
       const cam = poste ? new THREE.PerspectiveCamera(2 * Math.atan(LUZ_POSTE.tan) * 180 / Math.PI, 1, LUZ_POSTE.perto, LUZ_POSTE.longe) : sol ? new THREE.OrthographicCamera(-SOL.larg, SOL.larg, SOL.alt, -SOL.alt, 1, SOL.longe * 2) : new THREE.PerspectiveCamera(50, 1, FEIXE[i - q.postes].perto, FEIXE[i - q.postes].longe);
-      const c = { cena, cam, x: sol ? 0 : (i % col) * q.casa, y: sol ? lin * q.casa : Math.floor(i / col) * q.casa, chave: null, sujo: true, tinha: false, carros: Object.fromEntries(TIPOS.map((t) => [t, malha(this.geo[t], this.mat, 16)])), peca: malha(this.cubo, this.matFixo, poste ? 400 : 1000), poste: malha(this.mundo.L.poste.mesh.geometry, this.matPoste, 16), ...Object.fromEntries(ARVORES.map((t) => [t, malha(this.mundo.L[t].mesh.geometry, this.matArvore, sol ? 40 : 8)])), pneus: malha(this.mundo.L.pneus.mesh.geometry, this.matFixo, sol ? 260 : 60) };
+      const c = { cena, cam, x: sol ? 0 : (i % col) * q.casa, y: sol ? lin * q.casa : Math.floor(i / col) * q.casa, chave: null, sujo: true, tinha: false, carros: Object.fromEntries(TIPOS.map((t) => [t, malha(this.geo[t], this.mat, 16)])), peca: malha(this.cubo, this.matFixo, poste ? 400 : 1000), poste: malha(this.mundo.L.poste.mesh.geometry, this.matPoste, 16), ...Object.fromEntries(ARVORES.map((t) => [t, malha(this.mundo.L[t].mesh.geometry, t === 'palmeira' ? this.matPalmeira : this.matArvore, sol ? 40 : 8)])), pneus: malha(this.mundo.L.pneus.mesh.geometry, this.matFixo, sol ? 260 : 60) };
       c.malhas = [...Object.values(c.carros), c.peca, c.poste, ...ARVORES.map((t) => c[t]), c.pneus]; this.casas.push(c);
     }
   }
@@ -53,7 +53,7 @@ export class Sombras {
     this.base = this.mundo.base; for (const c of this.casas) c.chave = null;
   }
   fixar(c, chave, z0, z1) { // coloca na casa o que não se mexe, entre z0 e z1
-    if (c.chave === chave) return; c.chave = chave; c.sujo = true; const n = { peca: 0, poste: 0, arvore: 0, alta: 0, moita: 0, pneus: 0 };
+    if (c.chave === chave) return; c.chave = chave; c.sujo = true; const n = { peca: 0, poste: 0, arvore: 0, alta: 0, moita: 0, palmeira: 0, pneus: 0 };
     for (const [t, k, z, d, de] of this.fixas) { if (z + d < z0 || z - d > z1) continue; const m = c[t]; if (n[t] >= m.instanceMatrix.count) continue; const o = n[t]++ * 16, para = m.instanceMatrix.array; for (let e = 0; e < 16; e++) para[o + e] = de[k + e]; }
     for (const t in n) { const m = c[t]; m.count = n[t]; m.visible = n[t] > 0; m.instanceMatrix.needsUpdate = true; }
   }

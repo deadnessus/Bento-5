@@ -1,13 +1,14 @@
-// O cenário: uma pista no meio do campo, montada em trechos de 144 m que se repetem com sorteio. Tudo que aparece muitas vezes
-// (árvores, capim, guard-rail, cerca, postes, tachinhas, placas, torcida) usa instanciamento.
+// O cenário: uma avenida à beira-mar que entra no centro da cidade e sai de novo, montada em trechos de 144 m com sorteio. Tudo que
+// aparece muitas vezes (prédios, sacadas, palmeiras, árvores, guard-rail, postes, placas, torcida) usa instanciamento.
 import * as THREE from 'three';
-import { PISTA, PONTE, ACOSTAMENTO, BOX, TRILHO, CORRIDA } from './config.js';
-import { altura, inclinacao, naPonte, trechoTemPonte, centroDaPonte, acostamento, trechoTemBox, centroDoBox, noBox, pista as qualPista, ilha, rumo, montarCurva } from './pista.js';
+import { PISTA, PONTE, ACOSTAMENTO, BOX, TRILHO, CORRIDA, ILHA } from './config.js';
+import { altura, inclinacao, naPonte, naOrla, trechoTemPonte, centroDaPonte, acostamento, trechoTemBox, centroDoBox, pista as qualPista, ilha, rumo, montarCurva } from './pista.js';
 import { sorteador } from './jogo.js';
-import { U, iluminar, POSTE, NSOMBRA, NBURACO, NMANCHA, GLSL_AMASSO, GLSL_TARDE, GLSL_LUGAR } from './materiais.js';
+import { U, iluminar, PREDIOS, POSTE, NSOMBRA, NBURACO, NMANCHA, GLSL_AMASSO, GLSL_TARDE, GLSL_LUGAR } from './materiais.js';
 import { Malha, caixa } from './carros.js';
-import { monte, RIO } from './relevo.js';
-import { geometriaCampo, geometriaIlha, materialCampo, ARVORES, FORMAS, geometriaArvore, materialArvore, TONS, geometriaFoto, materialFoto, geometriaSombraLonga, materialSombraLonga, criarCapim, geometriaRail, geometriaArquibancada, geometriaCasa, geometriaGalpao, geometriaFardo, materialObra, PLATEIA } from './campo.js';
+import { chao, MAR } from './relevo.js';
+import { ARVORES, FORMAS, CANTEIRO, geometriaArvore, materialArvore, TONS, geometriaFoto, materialFoto, geometriaSombraLonga, materialSombraLonga, criarCapim, geometriaPalmeira, materialPalmeira } from './plantas.js';
+import { TERREO, ANDAR, VAO, LOJA, tipoDaLoja, corDaParede, materialPredio, geometriaSacada, geometriaSacadaDeVidro, geometriaAr, geometriaToldo, geometriaBanco, geometriaGuardaSol, geometriaQuiosque, geometriaBarco, materialMovel, geometriaCalcada, geometriaQuarteirao, geometriaPraia, materialCalcada, materialPraia, materialMar, geometriaMar, geometriaCanal, planoDeLonge, geometriaRail, geometriaArquibancada, PLATEIA } from './cidade.js';
 import { criarGrama, geometriaAlambrado, materialAlambrado, geometriaTorcida, materialTorcida, torcida, enfeitar, arquibancadas } from './cenario.js';
 
 const C = PISTA.trecho, NT = 7; // trechos à vista: 1 atrás e 6 na frente
@@ -41,7 +42,7 @@ function materialRua(T) {
       float trilha = exp(-pow((abs(mod(max(lx,0.),uLarg.z)-uLarg.z*.5)-.78)/.34,2.));
       float bor_ = trilho(vMundo.x<0.?-bx:bx); asf = mix(vec3(dot(asf,vec3(.33))),asf,.75)*vec3(1.0,1.07,1.0)*2.5*mix(1.,.80,trilha)*(.84+.32*ru.g)*mix(1.,.62,max(0.,bor_)*(.75+.5*ru.g)); // onde passa muito carro, a borracha escurece
       { float pd=step(.90-.10*max(0.,-bor_),texture2D(uRuido,q*1.7).b)*max(0.,-bor_)*perto; asf=mix(asf,vec3(.30,.27,.23)*(.6+.8*ru2.g),pd*.75); } // fora do traçado junta pedrisco
-      float seco_ = 1.-uMolhado, brea_=0., mancha_=0.; // detalhes do asfalto: emendas, remendos, rachaduras com piche e óleo de motor. A conta se repete a cada 12 trechos, junto com o campo
+      float seco_ = 1.-uMolhado, brea_=0., mancha_=0.; // detalhes do asfalto: emendas, remendos, rachaduras com piche e óleo de motor. A conta se repete a cada 12 trechos, junto com a cidade
       if (perto>.01) { float fa=floor(max(lx,0.)/uLarg.z)+(vMundo.x<0.?17.:3.), cz=mod(floor(-q.y/24.)+uLugar.y*6.,72.); vec3 hr=h23(vec2(fa,cz+.5)); vec2 lc=vec2(mod(max(lx,0.),uLarg.z)-uLarg.z*.5,fract(-q.y/24.)*24.-12.), wq=fwidth(q)+.004;
         if (hr.x>.55 && lx<uLarg.y) { vec2 bz=vec2(uLarg.z*.5-.25-hr.z*.5,2.+hr.y*7.), dd=abs(lc-vec2(0.,(hr.z-.5)*4.))-bz; float e=max(dd.x,dd.y)+(ru2.b-.5)*.02; asf*=mix(1.,.66+.30*hr.y,smoothstep(wq.x,-wq.x,e)); brea_=max(brea_,smoothstep(.045+wq.x,.015,abs(e))); } // remendo
         brea_=max(brea_,smoothstep(.03+wq.y,.01,abs(mod(-q.y,48.)-24.+(ru2.r-.5)*.5))*step(lx,uLarg.y)); // emenda de uma beira à outra
@@ -116,20 +117,6 @@ function materialRua(T) {
   });
 }
 
-/** O rio que passa embaixo da ponte: água quase parada, que reflete o céu. */
-function materialAgua() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x0b1210, roughness: 0.12, metalness: 0 }); mat.envMapIntensity = 1.3;
-  return iluminar(mat, {
-    chave: 'agua', alarga: 'vec3((uCurvaI.y>.5?clamp(vMundo.x,-118.,118.):vMundo.x)+sign(vMundo.x)*largo(vMundo.z), vMundo.yz)', fCor: 'vec2 q=vMundo.xz; float d=length(vViewPosition); vec2 a=texture2D(uRuido,q/28.+vec2(uTempo*.012,uTempo*.006)).ga-.5, b=texture2D(uRuido,q/9.-vec2(uTempo*.02,uTempo*.014)).ga-.5; nLocal=vec3(a*.26+b*.16,0.)*(1./(1.+d*.006)); rug_=mix(.07,.25,smoothstep(20.,300.,d));',
-    fNormal: 'normal = normalize(normal + (viewMatrix*vec4(nLocal.x,0.,nLocal.y,0.)).xyz);',
-  });
-}
-/** Bem longe, onde o relevo acaba: um plano da cor do campo, sem curva. A névoa junta ele com os morros do céu. */
-function planoDeLonge() {
-  const g = new THREE.PlaneGeometry(5200, 5200); g.rotateX(-Math.PI / 2);
-  return new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uSolC: U.uSolC, uSol: U.uSol }, vertexShader: 'void main(){ vec3 p=position+vec3(cameraPosition.x,-1.45,cameraPosition.z); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: 'uniform vec3 uSolC; uniform float uSol; void main(){ gl_FragColor=vec4(vec3(.085,.118,.026)*(uSolC*.055+vec3(.22,.25,.31)*uSol+vec3(.010,.013,.022)),1.); }' }));
-}
-
 // ---------- peças soltas (caixas de todo tipo) ----------
 function materialPeca(T) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8 }); mat.envMapIntensity = 0.8;
@@ -155,27 +142,32 @@ function materialRail() {
 }
 
 // ---------- letreiros ----------
+const LETREIROS = [['PASTEL', '#b4231b', '#fff3d6'], ['AÇAÍ', '#4a1f63', '#f4e9ff'], ['HOTEL', '#16324f', '#f2efe6'], ['CINEMA', '#101114', '#f2c14a'], ['PADARIA', '#efe3c8', '#7a3410'], ['GAMES', '#15171c', '#57e08f'], ['SUCOS', '#e8902a', '#2a1400'], ['PIZZA', '#f1ead9', '#b3261c'], ['BOLICHE', '#1d3f73', '#ffffff'], ['LIVROS', '#244a38', '#f3ecd8'], ['SORVETE', '#f6d9df', '#8c2346'], ['MÚSICA', '#1c1c20', '#e9e4d8'], ['TAPIOCA', '#f4f0e4', '#2b6a4a'], ['BAZAR', '#c9a227', '#201400'], ['CHÁ MATE', '#2f5d33', '#f6f1dc'], ['SURF', '#0f6a86', '#ffffff']];
 const PAINEIS = [
   ['GUARÁ COLA', 'gelado de verdade', '#d8102a', '#ffffff'], ['PASTEL DO ZÉ', 'aberto 24 horas', '#ffc21a', '#3a1500'], ['RÁDIO RETA', '101,9 FM', '#111b3d', '#6fe0ff'], ['TURBO PNEUS', 'aqui sua reta não acaba', '#0d0d10', '#ff7a1a'],
-  ['PIPA CLUBE', 'solte a sua no domingo', '#1286d8', '#fff3b0'], ['BOX', 'pneus, gasolina e conserto', '#10151d', '#ffc21a'], ['SERRA', '2 km', 'placa', '#fff'], ['LAGO', '5 km', 'placa', '#fff'],
+  ['PIPA CLUBE', 'solte a sua no domingo', '#1286d8', '#fff3b0'], ['BOX', 'pneus, gasolina e conserto', '#10151d', '#ffc21a'], ['CENTRO', '2 km', 'placa', '#fff'], ['PRAIA', '5 km', 'placa', '#fff'],
 ];
 function atlasLetreiros() {
-  const c = Object.assign(document.createElement('canvas'), { width: 2048, height: 1024 }), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 1024); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const c = Object.assign(document.createElement('canvas'), { width: 2048, height: 2048 }), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 2048); g.textAlign = 'center'; g.textBaseline = 'middle';
+  LETREIROS.forEach(([t, f, k], i) => { // em pé: 8 x 2, cada um 256 x 512. Caixa de luz impressa: de dia é só pintura, à noite acende
+    const x = (i % 8) * 256, y = Math.floor(i / 8) * 512, L = [...t.replace(' ', '')], h = Math.min(88, 430 / L.length); g.save(); g.translate(x + 128, y + 256); g.fillStyle = f; g.fillRect(-128, -256, 256, 512); g.strokeStyle = k; g.lineWidth = 7; g.strokeRect(-108, -236, 216, 472); g.fillStyle = k; g.font = `800 ${h * 1.02}px Overpass, sans-serif`; L.forEach((ch, n) => g.fillText(ch, 0, (n - (L.length - 1) / 2) * h + 5)); g.restore();
+  });
   PAINEIS.forEach(([a, b, f, k], i) => { // deitados: 2 x 4, cada um 1024 x 256
-    const x = (i % 2) * 1024, y = Math.floor(i / 2) * 256; g.save(); g.beginPath(); g.rect(x, y, 1024, 256); g.clip(); g.translate(x + 512, y + 128);
-    if (f === 'placa') { g.fillStyle = '#06482c'; g.fillRect(-512, -128, 1024, 256); g.strokeStyle = '#dfe9e2'; g.lineWidth = 8; g.beginPath(); g.roundRect(-496, -112, 992, 224, 26); g.stroke(); g.fillStyle = '#dfe9e2'; g.font = '800 118px Overpass, sans-serif'; g.textAlign = 'left'; g.fillText(a, -440, 8); g.textAlign = 'right'; g.fillText(b, 250, 8); g.beginPath(); g.moveTo(370, -76); g.lineTo(432, -8); g.lineTo(390, -8); g.lineTo(390, 76); g.lineTo(350, 76); g.lineTo(350, -8); g.lineTo(308, -8); g.fill(); } else {
-      const gr = g.createLinearGradient(-512, -128, 512, 128); gr.addColorStop(0, f); gr.addColorStop(1, f); g.fillStyle = gr; g.fillRect(-512, -128, 1024, 256); g.globalAlpha = 0.16; g.fillStyle = k; for (let n = 0; n < 9; n++) { g.beginPath(); g.moveTo(-560 + n * 140, 128); g.lineTo(-500 + n * 140, 128); g.lineTo(-380 + n * 140, -128); g.lineTo(-440 + n * 140, -128); g.fill(); }
+    const x = (i % 2) * 1024, y = 1024 + Math.floor(i / 2) * 256; g.save(); g.beginPath(); g.rect(x, y, 1024, 256); g.clip(); g.translate(x + 512, y + 128);
+    if (f === 'placa') { g.fillStyle = '#06482c'; g.fillRect(-512, -128, 1024, 256); g.strokeStyle = '#dfe9e2'; g.lineWidth = 8; g.beginPath(); g.roundRect(-496, -112, 992, 224, 26); g.stroke(); g.fillStyle = '#dfe9e2'; g.font = '800 104px Overpass, sans-serif'; g.textAlign = 'left'; g.fillText(a, -446, 6); g.textAlign = 'right'; g.fillText(b, 262, 6); g.beginPath(); g.moveTo(370, -76); g.lineTo(432, -8); g.lineTo(390, -8); g.lineTo(390, 76); g.lineTo(350, 76); g.lineTo(350, -8); g.lineTo(308, -8); g.fill(); } else {
+      g.fillStyle = f; g.fillRect(-512, -128, 1024, 256); g.globalAlpha = 0.16; g.fillStyle = k; for (let n = 0; n < 9; n++) { g.beginPath(); g.moveTo(-560 + n * 140, 128); g.lineTo(-500 + n * 140, 128); g.lineTo(-380 + n * 140, -128); g.lineTo(-440 + n * 140, -128); g.fill(); }
       g.globalAlpha = 1; g.fillStyle = k; g.font = '900 136px Overpass, sans-serif'; g.fillText(a, 0, -18, 960); g.font = '600 50px Overpass, sans-serif'; g.fillText(b, 0, 80, 900);
     }
     g.restore();
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-/** O pedaço do quadro de painéis onde está cada um. */
-export const painel = (i) => [(i % 2) / 2, 1 - (Math.floor(i / 2) + 1) / 4, 1 / 2, 1 / 4];
+/** O pedaço do quadro onde está cada painel deitado e cada letreiro em pé. */
+export const painel = (i) => [(i % 2) / 2, 1 - (Math.floor(i / 2) + 5) / 8, 1 / 2, 1 / 8];
+const emPe = (i) => [(i % 8) / 8, 1 - (Math.floor(i / 8) + 1) / 4, 1 / 8, 1 / 4];
 function materialLetreiro(atlas) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.4, side: THREE.DoubleSide });
-  return iluminar(mat, { chave: 'letreiro', alarga: 'alargar(vMundo)', uniforms: { tLet: { value: atlas } }, vPars: 'attribute vec4 iUv; attribute vec2 iForca; varying vec2 vUvL; varying vec2 vFo;', vCorpo: 'vUvL = iUv.xy+uv*iUv.zw; vFo=iForca;', fPars: 'uniform sampler2D tLet; varying vec2 vUvL, vFo;', fCor: 'vec3 lt=texture2D(tLet, gl_FrontFacing?vUvL:vUvL).rgb; diffuseColor.rgb=lt*.5+.01;', fBrilho: 'float pis = vFo.y>.5 ? step(.12, fract(sin(floor(uTempo*11.)*7.7+vFo.y*91.)*43.7)) : 1.; totalEmissiveRadiance += lt*lt*vFo.x*pis;' });
+  return iluminar(mat, { chave: 'letreiro', alarga: 'alargar(vMundo)', uniforms: { tLet: { value: atlas } }, vPars: 'attribute vec4 iUv; attribute vec2 iForca; varying vec2 vUvL; varying vec2 vFo;', vCorpo: 'vUvL = iUv.xy+uv*iUv.zw; vFo=iForca;', fPars: 'uniform sampler2D tLet; varying vec2 vUvL, vFo;', fCor: 'vec3 lt=texture2D(tLet,vUvL).rgb; diffuseColor.rgb=lt*mix(.5,.85,vFo.y)+.01;', fBrilho: 'totalEmissiveRadiance += lt*lt*vFo.x*(1.-.94*vFo.y*uSol);' });
 }
 
 // ---------- postes ----------
@@ -200,6 +192,7 @@ function ceu() {
     fragmentShader: `${GLSL_TARDE}
       varying vec3 vD; uniform sampler2D uRuido; uniform float uTempo, uSol, uChuva; uniform vec3 uSolD;
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      float pedra(float a, float c, float w, float h){ float t=(a-c)/w; return h*pow(max(0.,1.-t*t),.62)*(1.+.06*sin(a*41.+c*9.)); } // um morro redondo: centro, meia largura e altura
       void main(){ vec3 d=normalize(vD); float y=d.y; float a=atan(d.x,-d.z); float yy=max(y,0.);
         vec3 c=mix(vec3(.030,.052,.105),vec3(.006,.012,.034),smoothstep(.0,.65,yy));
         float fim=exp(-a*a*1.5); c+=vec3(1.0,.30,.085)*exp(-yy*13.)*(.10+.55*fim)*.55; c+=vec3(.42,.12,.26)*exp(-yy*5.)*(.05+.30*fim)*.5;
@@ -215,9 +208,11 @@ function ceu() {
         c=mix(c,mix(vec3(.028,.036,.062),vec3(.34,.13,.10),exp(-yy*6.)*(.2+.8*fim)),nu*.8);
         vec2 g=vec2(a*70.,y*90.); vec2 ce=floor(g); float s=h(ce); vec2 ff=fract(g)-.5; c+=vec3(.8,.9,1.)*step(.975,s)*smoothstep(.16,.0,length(ff))*(1.-nu)*smoothstep(.10,.4,yy)*(.5+.5*sin(uTempo*2.+s*90.))*1.1*(1.-uChuva); c*=1.-.35*uChuva;
         vec3 L=normalize(vec3(-.46,.34,-.82)); float m=dot(d,L); float disco=smoothstep(.99945,.99955,m); c+=vec3(.95,.93,.84)*disco*(1.7-.8*texture2D(uRuido,d.xy*4.).r)+vec3(.35,.42,.55)*pow(max(m,0.),420.)*.55+vec3(.10,.14,.22)*pow(max(m,0.),30.)*.5; c=mix(c,ps,uSol)+vec3(34.,17.,6.)*dsol*uSol*(1.-uChuva)*(1.-nu*.8);
-        // três fileiras de morros em toda a volta: quanto mais longe, mais claros e da cor do horizonte; na mais perto, o contorno das árvores
-        vec3 hz=tarde(vec3(d.x,.03,d.z),uSolD); float lu=.5+.5*dot(normalize(vec3(d.x,0.,d.z)),-normalize(vec3(uSolD.x,0.,uSolD.z)));
-        float m3=.056+.016*sin(a*2.+.8)+.011*sin(a*5.+2.1)+.005*sin(a*11.+.3)+.003*texture2D(uRuido,vec2(a*1.1,.2)).r, m2=.036+.013*sin(a*3.+2.6)+.009*sin(a*7.+.4)+.004*sin(a*13.+1.)+.003*texture2D(uRuido,vec2(a*2.2,.4)).r, m1=.016+.008*sin(a*4.+1.3)+.005*sin(a*9.+3.)+.0055*texture2D(uRuido,vec2(a*9.5493,.7)).g+.003*texture2D(uRuido,vec2(a*35.014,.1)).a;
+        // três fileiras de morros, como numa cidade de baía: pedras redondas na ponta da praia, serra atrás dos prédios e mar aberto no resto
+        vec3 hz=tarde(vec3(d.x,.03,d.z),uSolD); float lu=.5+.5*dot(normalize(vec3(d.x,0.,d.z)),-normalize(vec3(uSolD.x,0.,uSolD.z))), terra=smoothstep(-.30,.12,a)*smoothstep(3.14,2.75,a)+smoothstep(-2.72,-3.0,a), rn=texture2D(uRuido,vec2(a*9.5493,.7)).g;
+        float m3=.004+terra*(.062+.018*sin(a*2.+.8)+.012*sin(a*5.+2.1)+.005*sin(a*11.+.3))+max(pedra(a,-.34,.34,.046),max(pedra(a,-.92,.20,.020),pedra(a,-2.62,.42,.040)))+.003*texture2D(uRuido,vec2(a*1.1,.2)).r;
+        float m2=-.01+terra*(.048+.013*sin(a*3.+2.6)+.009*sin(a*7.+.4)+.004*sin(a*13.+1.))+max(max(pedra(a,-.27,.085,.086),pedra(a,-.375,.070,.050)),max(pedra(a,-.13,.16,.058),pedra(a,-2.86,.15,.066)))+.002*rn;
+        float m1=-.01+terra*(.024+.008*sin(a*4.+1.3)+.004*rn)+max(pedra(a,-.16,.13,.032),pedra(a,-.02,.20,.030))*(1.+.10*rn);
         vec3 v3=mix(vec3(.040,.040,.066),mix(hz,vec3(.40,.42,.42),.55)*.86,uSol), v2=mix(vec3(.026,.028,.046),mix(hz,vec3(.27,.30,.24),.70)*(.70+.14*lu),uSol), v1=mix(vec3(.014,.017,.026),mix(hz,vec3(.135,.150,.070),.82)*(.62+.26*lu),uSol); v2*=.92+.16*texture2D(uRuido,vec2(a*5.,y*16.)).g; v1*=.80+.40*texture2D(uRuido,vec2(a*20.,y*42.)).g;
         v3=mix(v3,mix(hz,vec3(.27,.27,.31),.5)*.75,uChuva*.6*uSol); c=mix(c,v3,smoothstep(m3+.0016,m3-.0016,y)); c=mix(c,v2,smoothstep(m2+.0014,m2-.0014,y)); c=mix(c,v1,smoothstep(m1+.0012,m1-.0012,y));
         vec2 k=vec2(a*230.,y*230.); float r=h(floor(k)+7.), pe=smoothstep(.0,.006,y)*step(y,m2*.62); c+=mix(vec3(1.,.62,.28),vec3(.9,.9,.8),h(floor(k)+2.))*step(.975,r)*smoothstep(.42,.1,length(fract(k)-.5))*pe*1.2*(1.-uSol); // umas poucas casas acesas à noite
@@ -243,7 +238,7 @@ function geometriaPonte() { // no meio da ponte: x = 0, z = 0; a altura vem da m
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(V, 2)); g.setIndex(I); g.computeVertexNormals(); m.por(g, conc, cm);
   };
   muro(-15.2, -1); muro(15.2, 1);
-  { const h = PONTE.alt; m.por(caixa(30.4, 0.5, PONTE.canal * 2, 0.05), conc, cm, M4(0, h - 1.15, 0)); for (const z of [-PONTE.canal, PONTE.canal]) m.por(caixa(30.4, h + 0.8, 0.8, 0.05), conc, cm, M4(0, (h - 1.6) / 2, z + Math.sign(z) * 0.35)); for (const x of [-11, -4, 4, 11]) m.por(new THREE.CylinderGeometry(0.75, 0.85, h, 14), conc, cm, M4(x, h / 2 - 1.4, 0)); } // a laje, as cabeceiras e os pilares no meio do canal
+  { const h = PONTE.alt; m.por(caixa(30.4, 0.5, PONTE.canal * 2, 0.05), conc, cm, M4(0, h - 1.15, 0)); for (const z of [-PONTE.canal, PONTE.canal]) m.por(caixa(30.4, h + 0.8, 0.8, 0.05), conc, cm, M4(0, (h - 1.6) / 2, z + Math.sign(z) * 0.35)); for (const x of [-11, -4, 4, 11]) m.por(new THREE.CylinderGeometry(0.75, 0.85, h, 14), conc, cm, M4(x, h / 2 - 1.4, 0)); for (const l of [1, -1]) for (let k = 0; k < 12; k++) { const x = -38 + 20 + k * 40; m.por(caixa(40.02, 2.3, 0.9, 0.05), conc, cm, M4(x, -0.95, l * (PONTE.canal + 0.3))); m.por(new THREE.BoxGeometry(40.02, 0.16, 1.2), [0.50, 0.48, 0.44], cm, M4(x, 0.2, l * (PONTE.canal + 0.3))); } } // a laje, as cabeceiras e os pilares no meio do canal
   for (const l of [1, -1]) {
     const pa = Array.from({ length: 25 }, (_, i) => -34 + (68 * i) / 24); cano(pa.map((z) => new THREE.Vector3(l * 9.4, H(z) + arco(z), z)), 0.27, branco, tinta, 10); cano(pa.map((z) => new THREE.Vector3(l * 9.12, H(z) + arco(z) - 0.05, z)), 0.035, led, [0, 0, 0.4, 3.4], 5);
     for (let z = -29.75; z < 30; z += 4.25) { const h = arco(z); m.por(new THREE.CylinderGeometry(0.03, 0.03, h, 6), branco, [0, 0.8, 0.3, 0], M4(l * 9.4, H(z) + h / 2, z)); }
@@ -328,7 +323,7 @@ class Placas {
 }
 
 /** O que só existe nas ruas da corrida: quarteirões do meio, placas com os nomes, largada e chegada. */
-function naCorrida(P, n, o, r, peca, pista, arvore) {
+function naCorrida(P, n, o, r, peca, pista, arvore, predios) {
   const S = n * C, fim = S + C, aqui = (s) => s >= S && s < fim, aco = cor(0x9aa2a8), preto = cor(0x0a0a0c), am = cor(0xffc21a), Z = (s) => -(s - S);
   const placa = (chave, x, y, s, w, forca = 1) => { o.push(['placa', M4(x, y, Z(s) + 0.4, w, w * 0.1426, 1), { chave, iForca: [forca, 0] }]); peca(x, y, Z(s) + 0.26, w + 0.2, w * 0.1426 + 0.2, 0.14, preto, 0.3, 0.5); };
   const portico = (s, alt = 6.9) => { for (const x of [-9.1, 9.1]) peca(x, alt / 2, Z(s), 0.36, alt, 0.36, aco, 0.8, 0.45); for (const [y, e] of [[alt, 0.3], [alt - 0.95, 0.16]]) peca(0, y, Z(s), 18.6, e, e, aco, 0.8, 0.45); };
@@ -342,8 +337,9 @@ function naCorrida(P, n, o, r, peca, pista, arvore) {
     // a ponta, de frente para quem vem: pneus e uma placa que aponta para os dois lados
     const p0 = q.ini + 15; if (aqui(p0)) { for (let a = 0; a < 3; a++) for (let b = -a; b <= a; b += 2) o.push(['pneus', M4(1000 + b * 0.36, 0, Z(p0 + a * 0.68), 1, 1, 1, a), { iCor: (a + b) % 4 ? [0.75, 0.74, 0.7] : [0.62, 0.05, 0.03] }]); }
     const p1 = q.ini + 27; if (aqui(p1)) { peca(1000, 1.5, Z(p1), 2.5, 1.5, 0.12, cor(0x14110a), 0.2, 0.5); for (const l of [1, -1]) for (const c of [0.3, 0.85]) { const x = 1000 + l * c; for (const v of [1, -1]) o.push(['peca', new THREE.Matrix4().makeRotationZ(l * v * -0.7).setPosition(x, 1.5 + v * 0.24, Z(p1) + 0.08).multiply(new THREE.Matrix4().makeScale(0.17, 0.66, 0.04)), { iCor: [1, 0.62, 0.06], iMat: [0, 0.4, 1.7] }]); } for (const l of [1, -1]) peca(1000 + l * 1.1, 0.6, Z(p1), 0.12, 1.2, 0.12, aco, 0.7, 0.5); }
-    // um bosque no meio: moitas nas pontas e árvores onde já cabem
-    for (let s2 = Math.ceil(Math.max(S, q.ini + 34) / 5) * 5; s2 < Math.min(fim, q.fim - 34); s2 += 5) { const i = ilha(s2); if (i < 1.4) continue; const x = (r() - 0.5) * 2 * Math.max(0, i - 1.3), k = r(); if (i < 2.6 || k < 0.35) arvore('moita', 1000 + x, 0.18, Z(s2) + r() * 2, 0.7 + r() * 0.5); else if (k < 0.85) arvore(k < 0.6 ? 'arvore' : 'alta', 1000 + x * 0.8, 0.15, Z(s2) + r() * 2, 0.62 + r() * 0.3); }
+    // árvores e moitas nas pontas, onde ainda não cabe prédio; e os prédios no meio
+    const fimA = ILHA.rampa * 0.86; for (let s2 = Math.ceil(Math.max(S, q.ini + 36) / 6) * 6; s2 < Math.min(fim, q.fim - 36); s2 += 6) { const i = ilha(s2), k = r(); if (i < 1.4 || (s2 > q.ini + fimA - 4 && s2 < q.fim - fimA + 4)) continue; if (i < 2.6 || k < 0.35) arvore('moita', 1000 + (k - 0.5) * (i - 1.2), 0.18, Z(s2), 0.6 + r() * 0.3); else arvore(k < 0.7 ? 'arvore' : 'alta', 1000 + (r() - 0.5) * 2 * Math.max(0, i - 2.4), 0.15, Z(s2), 0.7 + r() * 0.2); }
+    const a = Math.max(S, q.ini + fimA), b = Math.min(fim, q.fim - fimA); if (b > a) predios(a, b, q.meia - 2.5);
   });
   // largada e chegada: uma estrutura iluminada por cima da rua, com bandeira quadriculada pintada no chão
   { const s = P.largada + Math.floor((fim - P.largada) / P.volta) * P.volta, chave = s >= P.chegada ? 'chegada' : 'largada', luz = s >= P.chegada ? cor(0xff4a3a) : cor(0x3dff9a); if (aqui(s)) { // o mesmo pórtico: no fim da última volta ele vira a chegada
@@ -354,8 +350,9 @@ function naCorrida(P, n, o, r, peca, pista, arvore) {
   } }
 }
 
-/** Que lugar é este: campo aberto ou bosque. Repete a cada 12 trechos. */
-export const bairro = (n) => (((n % 12) + 12) % 12 < 7 ? 'campo' : 'bosque');
+/** Que lugar é este: avenida da praia ou centro da cidade. Repete a cada 12 trechos. */
+export const bairro = (n) => (naOrla((n + 0.5) * C) ? 'orla' : 'centro');
+const PANOS = [[0.36, 0.03, 0.025], [0.03, 0.055, 0.17], [0.02, 0.14, 0.075], [0.52, 0.28, 0.035], [0.03, 0.20, 0.23], [0.50, 0.12, 0.03]];
 
 export class Mundo {
   constructor(cena, T) {
@@ -363,14 +360,17 @@ export class Mundo {
     { // a zebra é de verdade: a malha tem uma borda que sobe 8 cm
       const X = [-8.7, -8.44, -8.0, -7.44, -7.24, 0, 7.24, 7.44, 8.0, 8.44, 8.7], NZ = 380, p = [], n = [], u = [], ix = []; for (let a = 0; a <= NZ; a++) for (const x of X) { p.push(x, 0, 175 - (a / NZ) * 1150); n.push(0, 1, 0); u.push(0, 0); } for (let a = 0; a < NZ; a++) for (let b = 0; b < X.length - 1; b++) { const i = a * X.length + b, k = i + X.length; ix.push(i, i + 1, k, i + 1, k + 1, k); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); this.rua = new THREE.Mesh(g, materialRua(T)); } this.rua.layers.set(1); cena.add(this.rua);
-    this.campo = new THREE.Mesh(geometriaCampo(), materialCampo(T)); cena.add(this.campo); // a grama, os morros e a margem do rio
-    this.quarteirao = new THREE.Mesh(geometriaIlha(), materialCampo(T, true)); this.quarteirao.visible = false; cena.add(this.quarteirao); // o canteiro que separa as duas pistas da corrida
-    const rio = new THREE.PlaneGeometry(900, 92, 90, 1); rio.rotateX(-Math.PI / 2); rio.translate(0, RIO, 0); const gp = geometriaPonte(), mp = materialPonte(T), ma = materialAgua(); this.pontes = [0, 1].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(rio, ma), new THREE.Mesh(gp, mp)); cena.add(g); return g; });
-    this.longe = planoDeLonge(); cena.add(this.longe);
+    const mCalcada = materialCalcada(T), mMar = materialMar(); this.calcada = new THREE.Mesh(geometriaCalcada(), mCalcada); this.praia = new THREE.Mesh(geometriaPraia(), materialPraia(T)); this.mar = new THREE.Mesh(geometriaMar(), mMar); cena.add(this.calcada, this.praia, this.mar);
+    this.quarteirao = new THREE.Mesh(geometriaQuarteirao(), mCalcada); this.quarteirao.visible = false; cena.add(this.quarteirao); // o chão do quarteirão que separa as duas ruas da corrida
+    const canal = geometriaCanal(), gp = geometriaPonte(), mp = materialPonte(T); this.pontes = [0, 1].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(canal, mMar), new THREE.Mesh(gp, mp)); cena.add(g); return g; });
+    this.longe = planoDeLonge(); cena.add(this.longe); { const N = PREDIOS.comp, t = new THREE.DataTexture(new Uint8Array(N * 4), N, 1); t.minFilter = t.magFilter = THREE.LinearFilter; U.uPredios.value = t; }
     this.ceu = ceu(); cena.add(this.ceu); this.hemi = new THREE.HemisphereLight(0xc4d2ee, 0x9a7a5c, 0); cena.add(this.hemi); // céu azulado por cima e chão quente por baixo, para clarear as sombras do fim de tarde
 
-    const sorte = sorteador(99), cubo = new THREE.BoxGeometry(1, 1, 1), mPeca = materialPeca(T), mRail = materialRail(), mObra = materialObra(T), mArv = materialArvore(T); this.placas = new Placas();
+    const sorte = sorteador(99), cubo = new THREE.BoxGeometry(1, 1, 1), mPeca = materialPeca(T), mRail = materialRail(), mMovel = materialMovel(T), mArv = materialArvore(T), mPalma = materialPalmeira(T), movel = (g, max) => new Copias(cena, g, mMovel, max, { iCor: 3 }); this.placas = new Placas();
     this.L = {
+      predio: new Copias(cena, new THREE.BoxGeometry(1, 1, 1, 1, 1, 4), materialPredio(T), 260, { iDim: 3, iSem: 4 }),
+      sacada: movel(geometriaSacada(), 1100), vidro: movel(geometriaSacadaDeVidro(), 1100), ar: movel(geometriaAr(), 420), toldo: movel(geometriaToldo(), 160), banco: movel(geometriaBanco(), 60), guardasol: movel(geometriaGuardaSol(), 90), quiosque: movel(geometriaQuiosque(), 16), barco: movel(geometriaBarco(), 24),
+      palmeira: new Copias(cena, geometriaPalmeira(sorteador(31)), mPalma, 70), palmeiraLonge: new Copias(cena, geometriaPalmeira(sorteador(31), true), mPalma, 160),
       peca: new Copias(cena, cubo.clone(), mPeca, 8200, { iCor: 3, iMat: 3 }),
       longa: new Copias(cena, new THREE.BoxGeometry(1, 1, 1, 1, 1, 6), mPeca, 2600, { iCor: 3, iMat: 3 }), // peças compridas nas ruas com curva
       rail: new Copias(cena, geometriaRail(), mRail, 520, { iCor: 3, iMat: 3 }), railLonge: new Copias(cena, geometriaRail(2), mRail, 420, { iCor: 3, iMat: 3 }), // de perto, guard-rail em gomos de 1 m, para poder amassar
@@ -381,12 +381,12 @@ export class Mundo {
       arvore: new Copias(cena, geometriaArvore(sorteador(ARVORES.arvore.sorte), 'redonda'), mArv, 130, { iCor: 3 }), alta: new Copias(cena, geometriaArvore(sorteador(ARVORES.alta.sorte), 'alta'), mArv, 110, { iCor: 3 }), moita: new Copias(cena, geometriaArvore(sorteador(ARVORES.moita.sorte), 'moita'), mArv, 130, { iCor: 3 }),
       foto: new Copias(cena, geometriaFoto(), materialFoto(T), 2600, { iTam: 4, iCor: 3 }), // as mesmas árvores, de longe
       sombra: new Copias(cena, geometriaSombraLonga(), materialSombraLonga(), 360, { iTam: 3 }),
-      arquibancada: new Copias(cena, geometriaArquibancada(), mObra, 40), casa: new Copias(cena, geometriaCasa(), mObra, 12), galpao: new Copias(cena, geometriaGalpao(), mObra, 12), fardo: new Copias(cena, geometriaFardo(), mObra, 160),
+      arquibancada: movel(geometriaArquibancada(), 24),
       torcida: new Copias(cena, geometriaTorcida(), materialTorcida(), 2600, { iCor: 3 }),
       alambrado: new Copias(cena, geometriaAlambrado(), materialAlambrado(), 420),
     };
-    this.grama = criarGrama(sorte); this.capim = criarCapim(sorte, T); cena.add(this.grama, this.capim); this.L.sombra.mesh.renderOrder = 1; this.L.alambrado.mesh.renderOrder = 6; this.L.alambrado.mesh.layers.set(1); this.nivel = 'alta';
-    for (const m of [this.rua, this.campo, this.quarteirao, ...this.pontes.flatMap((g) => g.children)]) m.frustumCulled = false; cena.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
+    this.grama = criarGrama(sorte); this.capim = criarCapim(sorte, T); cena.add(this.grama, this.capim); this.L.sombra.mesh.renderOrder = 1; this.L.alambrado.mesh.renderOrder = 6; this.L.alambrado.mesh.layers.set(1); for (const k of ['sacada', 'vidro', 'ar', 'toldo', 'banco', 'guardasol']) this.L[k].mesh.layers.set(1); this.nivel = 'alta'; // coisas pequenas não entram no reflexo da rua
+    cena.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
   }
 
   /** Quanto enfeite cabe em cada qualidade. */
@@ -408,9 +408,9 @@ export class Mundo {
     U.uLugar.value.set((((n * C) / ACOSTAMENTO.bloco) % ACOSTAMENTO.desenho.length + ACOSTAMENTO.desenho.length) % ACOSTAMENTO.desenho.length, ((n % 12) + 12) % 12, n * C - centroDoBox(n * C + 300));
     { const P = qualPista(), v = P.ilhas.filter((i) => i.fim > n * C - 330 && i.ini < n * C + 1100); U.uIlhaZ.value.forEach((u, k) => { const i = v[k]; if (i) u.set(n * C - (i.ini + i.fim) / 2, (i.fim - i.ini) / 2, i.meia, 0); else u.set(1e5, 0, 0, 0); }); if (P.corrida) { const s = P.largada + Math.round((n * C + 300 - P.largada) / P.volta) * P.volta; U.uFaixas.value.set(n * C - s, 1e5); } else { U.uFaixas.value.set(1e5, 1e5); this.cena.environmentRotation.y = 0; } }
     for (const k in this.L) this.L[k].zerar();
-    const ate = { pneus: 3, alambrado: 4, torcida: 3, arvore: 2, alta: 2, moita: 2, sombra: 3 }; // o que só vale a pena desenhar de perto: até que trecho
-    for (let i = -1; i < NT - 1; i++) { const dz = -i * C; let q = 0; for (const [k, m, ex] of this.trecho(n + i)) { if (i >= (ate[k] ?? 99) || (k === 'torcida' && this.nivel === 'leve' && q++ % 2)) continue; if (k === 'placa') this.L[k].por(m, dz, { iUv: this.placas.uv[ex.chave] || [0, 0, 0, 0], iForca: ex.iForca }); else this.L[k === 'rail' && (i < 0 || i > (this.nivel === 'alta' ? 1 : 0)) ? 'railLonge' : k].por(m, dz, ex); } }
-    for (const k in this.L) this.L[k].pronto();
+    const perto = this.nivel === 'alta' ? 2 : 1, ate = { pneus: 3, alambrado: 4, torcida: 3, arvore: 2, alta: 2, moita: 2, sombra: 3, sacada: 1 + perto, vidro: 1 + perto, ar: perto, toldo: 2 + perto, banco: 2, guardasol: 2 + perto, quiosque: 5 }, ceuDaRua = U.uPredios.value.image.data; ceuDaRua.fill(0); // o que só vale a pena desenhar de perto: até que trecho
+    for (let i = -1; i < NT - 1; i++) { const dz = -i * C; let q = 0; for (const [k, m, ex] of this.trecho(n + i)) { if (i >= (ate[k] ?? 99) || (k === 'torcida' && this.nivel === 'leve' && q++ % 2)) continue; if (k === 'altura') { for (let p = Math.max(0, Math.round(C - m.z - dz - m.w / 2)); p < Math.min(PREDIOS.comp, C - m.z - dz + m.w / 2); p++) ceuDaRua[p * 4 + m.fila] = Math.max(ceuDaRua[p * 4 + m.fila], Math.min(255, (m.h / PREDIOS.alto) * 255)); } else if (k === 'placa') this.L[k].por(m, dz, { iUv: this.placas.uv[ex.chave] || [0, 0, 0, 0], iForca: ex.iForca }); else this.L[k === 'palmeira' && (i < 0 || i >= perto) ? 'palmeiraLonge' : k === 'rail' && (i < 0 || i > (this.nivel === 'alta' ? 1 : 0)) ? 'railLonge' : k].por(m, dz, ex); } }
+    for (const k in this.L) this.L[k].pronto(); U.uPredios.value.needsUpdate = true;
     for (const k of this.cache.keys()) if (k < n - 3) this.cache.delete(k);
     return n * C;
   }
@@ -420,8 +420,8 @@ export class Mundo {
 
   trecho(n) {
     if (this.cache.has(n)) return this.cache.get(n);
-    const nv = qualPista().corrida ? ((n % CORRIDA.volta) + CORRIDA.volta) % CORRIDA.volta : n, r = sorteador(nv * 7919 + 13), o = [], // na corrida o campo se repete a cada volta
-      bosque = bairro(n) === 'bosque', entre = (a, b) => a + (b - a) * r(), P = qualPista(), S0 = n * C;
+    const nv = qualPista().corrida ? ((n % CORRIDA.volta) + CORRIDA.volta) % CORRIDA.volta : n, r = sorteador(nv * 7919 + 13), o = [], // na corrida a cidade se repete a cada volta
+      centro = bairro(n) === 'centro', entre = (a, b) => a + (b - a) * r(), P = qualPista(), S0 = n * C;
     const peca = (x, y, z, w, h, d, c, met = 0, rug = 0.75, bri = 0, ry = 0) => o.push([P.corrida && d > 5 ? 'longa' : 'peca', M4(x, y, z, w, h, d, ry), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]);
     // tudo que fica preso na pista acompanha a subida e a descida da ponte
     const comPonte = trechoTemPonte(n), perto = naPonte(S0 + C / 2, C / 2), noCanal = (z, folga = 2) => comPonte && Math.abs(-z - C / 2) < PONTE.canal + folga, H = (z) => altura(S0 - z), comBox = trechoTemBox(n), zBox = -C / 2;
@@ -429,7 +429,7 @@ export class Mundo {
       if (!perto) return o.push([tipo, M4(x, y, z, w, h, d, ry), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]);
       const k = Math.ceil(d / 4.1); for (let i = 0; i < k; i++) { const zz = z - d / 2 + ((i + 0.5) * d) / k, m = new THREE.Matrix4().makeRotationX(Math.atan(inclinacao(S0 - zz))).setPosition(0, H(zz), zz); o.push([tipo, m.multiply(M4(x, y, 0, w, h, d / k + (k > 1 ? 0.03 : 0), ry)), { iCor: [c.r, c.g, c.b], iMat: [met, rug, bri] }]); }
     };
-    const aco = cor(0x9aa2a8), escuro = cor(0x15171a), concreto = cor(0x8f8c84), preto = cor(0x0a0a0c), madeira = cor(0x6b5a48);
+    const aco = cor(0x9aa2a8), escuro = cor(0x15171a), concreto = cor(0x8f8c84), preto = cor(0x0a0a0c);
 
     // guard-rail de chapa dupla, com postes e refletivos, dos dois lados
     for (const l of [1, -1]) { for (let k = 0; k < 12; k++) for (const y of [0.52, 0.86]) pista(l * 8.52, y, -k * 12 - 6, 0.09, 0.31, 12.02, aco, 0.75, 0.42, 0, 'rail', l < 0 ? Math.PI : 0);
@@ -441,56 +441,86 @@ export class Mundo {
     for (let k = 0; k < 18; k++) for (const x of [-7.15, 7.15]) pista(x, 0.012, -k * 8 - 3, 0.10, 0.024, 0.09, x > 0 ? cor(0xff3318) : cor(0xffa51a), 0, 0.3, 1.3);
     // postes: um lado em 0, 36...; o outro em 18, 54...
     for (let k = 0; k < C / POSTE.passo; k++) { const a = -k * POSTE.passo, b = a - POSTE.passo / 2; o.push(['poste', M4(0, H(a), a)]); o.push(['poste', M4(0, H(b), b, 1, 1, 1, Math.PI)]); }
-    // grade na beira da pista, em cima do rio
-    if (perto) for (const l of [1, -1]) for (let z = -1.5; z > -C; z -= 3) { if (!noCanal(z, 16)) continue; for (const [y, e] of [[1.24, 0.07], [0.82, 0.04], [0.52, 0.04]]) pista(l * 15.02, y, z, e, e, 3, cor(0xb8bec4), 0.6, 0.35); pista(l * 15.02, 0.7, z - 1.5, 0.06, 1.05, 0.08, cor(0xb8bec4), 0.6, 0.35); }
+    // guarda-corpo na beira da calçada alta: do lado do mar ele vai a subida toda; onde há prédio, só em cima do canal
+    if (perto) for (const l of [1, -1]) for (let z = -1.5; z > -C; z -= 3) { if (H(z) < 0.35 || !(noCanal(z, 2.5) || (l < 0 && !centro))) continue; for (const [y, e] of [[1.24, 0.07], [0.82, 0.04], [0.52, 0.04]]) pista(l * 15.02, y, z, e, e, 3, cor(0xb8bec4), 0.6, 0.35); pista(l * 15.02, 0.7, z - 1.5, 0.06, 1.05, 0.08, cor(0xb8bec4), 0.6, 0.35); }
 
-    // ---- arquibancadas de concreto: na corrida, na largada e nas curvas; na fuga, em alguns trechos do campo aberto ----
-    const obras = arquibancadas(P, bairro).filter((q) => q.b > S0 - 10 && q.a < S0 + C + 10), ocupado = (l, x0, x1, s, folga = 7) => (Math.abs(altura(s)) > 0.02 && x0 < 21) || naAgua(s, x0) || (l > 0 && comBox && Math.abs(s - S0 - C / 2) < BOX.meio + 10 && x0 < 34) || obras.some((q) => q.l === l && s > q.a - folga && s < q.b + folga && x0 < 36 && x1 > 13) || casas.some((q) => q.l === l && Math.hypot(q.x - (x0 + x1) / 2, q.s - s) < q.r + (x1 - x0) / 2);
-    const naAgua = (s, x) => { const d = Math.abs(s - centroDaPonte(s)); return d < 46 || (d < 62 && x < 20); }, casas = [];
-    for (const q of obras) for (let s = q.a + PLATEIA.comp / 2; s < q.b; s += PLATEIA.comp) { if (s < S0 || s >= S0 + C) continue; o.push(['arquibancada', M4(q.l * PLATEIA.x0, 0, S0 - s, 1, 1, 1, q.l > 0 ? Math.PI : 0)]); if (P.corrida) torcida(o, r, q.l, S0 - s); }
-    // ---- fazenda: uma casa e um galpão de vez em quando, com rolos de feno em volta ----
-    const passo = ((nv % 12) + 12) % 12, chao = (x, s) => monte(x, s) - 0.02, lado = r() < 0.5 ? 1 : -1;
-    if ([1, 4, 8, 10].includes(passo) && !comPonte) { const s = S0 + entre(40, 104), x = entre(52, 74), gira = lado > 0 ? Math.PI : 0, g = lado * (x + entre(-4, 6)), s2 = s + (r() < 0.5 ? 26 : -26); casas.push({ l: lado, x, s, r: 13 }, { l: lado, x: Math.abs(g), s: s2, r: 13 }); o.push(['casa', M4(lado * x, chao(lado * x, s), S0 - s, 1, 1, 1, gira + entre(-0.5, 0.5))], ['galpao', M4(g, chao(g, s2) - 0.1, S0 - s2, 1, 1, 1, gira + entre(-0.4, 0.4))]); }
-    if (!bosque) for (let k = 0; k < 13; k++) { const x = lado * entre(30, 82), s = S0 + entre(4, 140); if (ocupado(lado, Math.abs(x) - 2, Math.abs(x) + 2, s)) continue; o.push(['fardo', M4(x, chao(x, s), S0 - s, 1, 1, 1, entre(0, 3.1))]); }
+    // ---- arquibancadas de concreto: só na corrida, na areia, na largada e nas curvas ----
+    const obras = arquibancadas(P, bairro).filter((q) => q.b > S0 - 20 && q.a < S0 + C + 20), plateia = (s, folga = 8) => obras.some((q) => s > q.a - folga && s < q.b + folga);
+    for (const q of obras) for (let s = q.a + PLATEIA.comp / 2; s < q.b; s += PLATEIA.comp) { if (s < S0 || s >= S0 + C) continue; o.push(['arquibancada', M4(q.l * PLATEIA.x0, 0, S0 - s, 1, 1, 1, q.l > 0 ? Math.PI : 0)]); torcida(o, r, q.l, S0 - s); }
+    for (let k = 0; k < C / 4; k++) { const s = S0 + k * 4 + 2, z = S0 - s; if (!plateia(s, 6)) continue; peca(-14.9, 0.55, z, 0.24, 0.80, 4.02, concreto, 0, 0.85); o.push(['alambrado', M4(-14.9, 0.60, z), {}]); peca(-14.92, 2.1, z - 2, 0.07, 3.0, 0.07, aco, 0.7, 0.45); peca(-14.91, 3.52, z, 0.045, 0.045, 4.02, aco, 0.7, 0.45); }
 
-    // ---- árvores ----
+    // ---- plantas: coqueiros na praia, árvores no centro; todas nascem dentro dos canteiros ----
     // Cada árvore entra três vezes na lista: em 3D (de perto), em foto (de longe) e como sombra comprida no chão. O shader escolhe.
-    const arvore = (forma, x, y, z, e, longe = false) => {
-      const Q = FORMAS[ARVORES[forma].forma].quadro, k = r(), tom = TONS[bosque ? (k < 0.42 ? 2 : k < 0.80 ? 0 : k < 0.96 ? 1 : 3) : k < 0.34 ? 0 : k < 0.62 ? 1 : k < 0.84 ? 2 : k < 0.95 ? 3 : k < 0.98 ? 4 : 5], v = 0.86 + r() * 0.28, iCor = tom[0] > 0.9 ? tom : tom.map((q) => q * v), ey = e * (0.92 + r() * 0.2);
-      if (!longe) o.push([forma, M4(x, y, z, e, ey, e, r() * 6.3), { iCor }]); if (forma !== 'moita') o.push(['foto', M4(x, y, z), { iTam: [Q[0] * e, Q[1] * ey, ARVORES[forma].fotos[Math.floor(r() * 2)], longe ? 1 : 0], iCor }]); else if (longe) return;
-      if (Math.abs(x) < 70) o.push(['sombra', M4(x, y, z), { iTam: [Q[0] * e * 0.85, Q[1] * ey * 0.94, 0] }]);
+    const arvore = (forma, x, y, z, e) => {
+      const Q = FORMAS[ARVORES[forma].forma].quadro, k = r(), tom = TONS[k < 0.36 ? 0 : k < 0.62 ? 1 : k < 0.84 ? 2 : k < 0.92 ? 3 : k < 0.97 ? 4 : 5], v = 0.86 + r() * 0.28, iCor = tom[0] > 0.9 && forma !== 'moita' ? tom : TONS[Math.floor(k * 4)].map((q) => q * v), ey = e * (0.92 + r() * 0.2);
+      o.push([forma, M4(x, y, z, e, ey, e, r() * 6.3), { iCor }]); if (forma === 'moita') return; o.push(['foto', M4(x, y, z), { iTam: [Q[0] * e, Q[1] * ey, ARVORES[forma].fotos[Math.floor(r() * 2)], 0], iCor }]); if (x < 500) o.push(['sombra', M4(x, y, z), { iTam: [Q[0] * e * 0.85, Q[1] * ey * 0.94, 0] }]);
     };
-    const planta = (x, s, e, forma, longe) => { const l = x < 0 ? -1 : 1, a = Math.abs(x); if (ocupado(l, a - 2.6, a + 2.6, s)) return; arvore(forma || (r() < 0.62 ? 'arvore' : 'alta'), x, monte(x, s) - 0.10, S0 - s, e, longe); };
-    for (const l of [1, -1]) {
-      // perto da pista: grupinhos de árvores e moitas
-      let s = S0 + entre(2, 14); while (s < S0 + C - 3) { const g = bosque ? 2 + Math.floor(r() * 3) : 1 + Math.floor(r() * 2.6), x0 = entre(bosque ? 18.5 : 19.5, bosque ? 24 : 30); for (let k = 0; k < g; k++) planta(l * (x0 + entre(0, 9)), Math.min(S0 + C - 1, s + entre(0, 12)), entre(0.74, 1.12)); if (r() < 0.8) for (let k = 0; k < 2; k++) planta(l * (x0 + entre(-2.5, 6)), Math.min(S0 + C - 1, s + entre(-1, 12)), entre(0.7, 1.35), 'moita'); s += bosque ? entre(10, 19) : entre(17, 38); }
-      // no meio do campo: fileiras e árvores soltas. No bosque, uma mata fechada
-      for (let k = 0; k < (bosque ? 46 : 15); k++) { const x = bosque ? 30 + 74 * Math.sqrt(r()) : entre(34, 102); planta(l * x, S0 + entre(1, 143), entre(0.8, 1.3), null, x > 42); }
-      { const x = entre(70, 92), a = entre(0, 0.12) * (r() < 0.5 ? 1 : -1); if (!bosque) for (let k = 0; k < 15; k++) if (r() < 0.8) planta(l * (x + a * k * 9 + entre(-1.5, 1.5)), S0 + k * 9.4 + entre(1, 6), entre(0.85, 1.2), null, true); } // quebra-vento
-      // nas encostas, matas ao longe (só na pista reta: na corrida o relevo acaba antes)
-      if (!P.corrida) for (let g = 0; g < 7; g++) { const x0 = entre(125, 430), s0 = S0 + entre(0, 144), k0 = 6 + Math.floor(r() * 12); for (let k = 0; k < k0; k++) { const x = l * (x0 + entre(-24, 24)), s2 = s0 + entre(-26, 26); if (Math.abs(s2 - centroDaPonte(s2)) > 44) { const e = entre(1.0, 1.7), Q = r() < 0.6 ? 'arvore' : 'alta', t2 = TONS[Math.floor(r() * 4)]; o.push(['foto', M4(x, monte(x, s2) - 0.2, S0 - s2), { iTam: [FORMAS[ARVORES[Q].forma].quadro[0] * e, FORMAS[ARVORES[Q].forma].quadro[1] * e, ARVORES[Q].fotos[k % 2], 1], iCor: t2 }]); } } }
+    const palmeira = (x, y, z, e) => { const a = e * entre(0.92, 1.12); o.push(['palmeira', M4(x, y, z, e, a, e, entre(0, 6.3))]); o.push(['sombra', M4(x, y, z), { iTam: [7.2 * e, 9.6 * a, 1] }]); };
+    for (let k = 0; k < C / CANTEIRO.passo; k++) for (const l of [1, -1]) {
+      const z = -k * CANTEIRO.passo - 9, s = S0 - z, x = l * 9.75; if (H(z) > 0.02 || H(z + 6) > 0.02 || H(z - 6) > 0.02 || (l > 0 && comBox && Math.abs(z - zBox) < BOX.meio + 8)) continue;
+      if (l < 0 && !centro) { palmeira(x + entre(-0.15, 0.15), 0.1, z + entre(-0.6, 0.6), entre(0.86, 1.06)); if (k % 2 && !plateia(s + 9, 12)) palmeira(-14.1, 0.1, z - 9, entre(0.72, 0.9)); } else if (!centro && k % 3 === 1) palmeira(x, 0.1, z, entre(0.78, 0.95)); else arvore(r() < 0.72 ? 'arvore' : 'alta', x + entre(-0.1, 0.1), 0.08, z + entre(-0.8, 0.8), entre(0.74, 0.92));
+      for (const d of [-4.6, 4.4]) if (r() < 0.55) arvore('moita', x + entre(-0.1, 0.1), 0.10, z + d + entre(-0.5, 0.5), entre(0.36, 0.56));
     }
 
-    // ---- cercas ----
-    // mureta de concreto com alambrado, em pedaços de 72 m; e, no resto, cerca de madeira no meio do campo
-    for (let k = 0; k < C / 4; k++) { const s = S0 + k * 4 + 2, z = S0 - s; for (const l of [1, -1]) {
-      const alto = tela(P, l, s) && !naPonte(s, 14) && !(l > 0 && noBox(s, 16)); if (alto) { peca(l * 14.7, 0.42, z, 0.26, 0.98, 4.02, concreto, 0, 0.85); o.push(['alambrado', M4(l * 14.7, 0.62, z, 1, 1, 1, l > 0 ? Math.PI : 0), {}]); peca(l * 14.72, 2.1, z - 2, 0.07, 3.0, 0.07, aco, 0.7, 0.45); peca(l * 14.71, 3.52, z, 0.045, 0.045, 4.02, aco, 0.7, 0.45); }
-      const x = l * 34; if (bosque || ocupado(l, 33.5, 34.5, s, 2) || (!P.corrida && l === lado && passo % 3 === 1)) continue; const y = monte(x, s), a = Math.atan2(monte(x, s + 2) - monte(x, s - 2), 4); peca(x, y + 0.5, z - 2, 0.13, 1.5, 0.13, madeira, 0, 0.9); for (const h of [0.55, 1.0]) o.push(['peca', new THREE.Matrix4().makeRotationX(a).setPosition(x - l * 0.08, y + h, z).multiply(new THREE.Matrix4().makeScale(0.05, 0.13, 4.06)), { iCor: [madeira.r, madeira.g, madeira.b], iMat: [0, 0.9, 0] }]); } }
-    if (comBox) oficina(peca, o, zBox, cor);
+    // ---- prédios ----
+    // dim: fundo, altura e largura; fila: 0 e 1, os da frente (esquerda e direita); 2 e 3, os de trás. A altura vai também para uPredios.
+    const predio = (x, y0, zc, d, h, w, sem, fila) => { o.push(['predio', M4(x, y0 + h / 2, zc, d, h, w), { iDim: [d, h, w], iSem: sem }]); if (fila !== undefined) o.push(['altura', { z: zc, w: w + 0.5, h: y0 + h, fila }]); };
+    const estilo = () => { const k = r(); return (centro ? (k < 0.26 ? 0 : k < 0.54 ? 1 : k < 0.72 ? 2 : 3) : k < 0.30 ? 0 : k < 0.44 ? 1 : k < 0.90 ? 2 : 3); }; // 0 janelas soltas, 1 em faixa, 2 sacadas, 3 vidro
+    // o que fica pendurado na fachada que olha para a rua. l: lado do prédio; xf: a fachada; y0: a calçada
+    const fachada = (l, xf, y0, zc, w, h, est, sem) => {
+      const nc = Math.max(2, Math.floor(w / VAO)), cw = w / nc, and = Math.floor((h - 5.8) / ANDAR + 0.01), ry = l > 0 ? Math.PI : 0, nl = Math.max(1, Math.floor(w / LOJA)), cl = w / nl, tom = corDaParede(sem[0]);
+      for (let a = 0; a < Math.min(and, 14); a++) for (let c = 0; c < nc; c++) { const y = y0 + TERREO + a * ANDAR, z = zc - w / 2 + (c + 0.5) * cw; if (est === 2) o.push([sem[3] < 0.5 ? 'sacada' : 'vidro', M4(xf, y, z, 1, 1, cw - 0.34, ry), { iCor: tom }]); else if (est === 0 && r() < 0.22) o.push(['ar', M4(xf, y + 0.22, z + (r() < 0.5 ? 0.35 : -0.35), 1, 1, 1, ry), { iCor: tom }]); }
+      const pano = PANOS[Math.floor(r() * PANOS.length)], comToldo = r() < 0.55; for (let i = 0; i < nl; i++) { const tipo = tipoDaLoja(sem[2], i), z = zc + l * ((i + 0.5) * cl - w / 2); if (tipo === 'loja' && (comToldo ? r() < 0.75 : r() < 0.12)) o.push(['toldo', M4(xf - l * 0.02, y0 + 2.27, z, 1, 1, cl - 0.5, ry), { iCor: pano }]); else if (tipo === 'portaria') peca(xf - l * 0.7, y0 + 3.05, z, 1.4, 0.14, 3.2, cor(0x8a857c), 0, 0.7); }
+      if (!comToldo && r() < 0.5) peca(xf - l * 0.62, y0 + 4.36, zc, 1.28, 0.15, w - 0.1, cor(0xa8a296), 0, 0.8); // marquise
+    };
+    const fileira = (l, xBase, zMin, zMax, h0, h1, frente, de = 0, ate = C) => {
+      if (comPonte && !de && ate === C) { const q = C / 2, k = PONTE.canal + 1.5; fileira(l, xBase, zMin, zMax, h0, h1, frente, 0.01, q - k); fileira(l, xBase, zMin, zMax, h0, h1, frente, q + k, C - 0.01); return; } // o canal passa no meio
+      let z = de; while (z < ate - 6) {
+        const w = Math.min(frente && perto && H(-z - 8) > 0.02 ? entre(9.5, 13) : entre(zMin, zMax), ate - z), h = Math.round(entre(h0, h1) / ANDAR) * ANDAR + 5.8, d = entre(14, 22), x = l * (xBase + d / 2), zc = -(z + w / 2), est = estilo(), sem = [r(), (est + 0.02 + r() * 0.96) / 4, r(), r()], y0 = frente ? Math.max(H(-z), H(-z - w)) : 0; // na subida, cada prédio nasce na altura da calçada, em cima de uma base de pedra
+        if (y0 > 0.02) peca(x, y0 / 2 - 0.6, zc, d + 0.1, y0 + 1.2, w - 0.45, cor(0x77736a), 0, 0.85);
+        predio(x, y0, zc, d, h, w - 0.5, sem, (l > 0 ? 1 : 0) + (frente ? 0 : 2));
+        const topo = (a, b, c2, y, e, f, g2 = concreto, bri = 0) => peca(x + a, y0 + h + y, zc + b, c2, e, f, g2, 0, 0.8, bri);
+        topo(0, 0, d + 0.3, 0.3, 0.7, w - 0.2); topo(entre(-3, 3), entre(-3, 3), 4, 1.9, 3.2, 4.4); topo(entre(-5, 5), entre(-4, 4), 2.2, 1.2, 1.8, 2.2, cor(0x2f5f86));
+        if (h > 50) { topo(0, 0, 0.18, 6, 11, 0.18, escuro); topo(0, 0, 0.35, 11.6, 0.35, 0.35, cor(0xff1408), 6); }
+        if (frente) {
+          const xf = l * xBase; fachada(l, xf, y0, zc, w - 0.5, h, est, sem);
+          if (r() < 0.38) { const y = y0 + entre(6.8, 9.2), zz = -(z + (r() < 0.5 ? 0.9 : w - 0.9)), hh = entre(2.8, 3.8), ww = hh / 2; o.push(['letreiro', M4(xf - l * (0.35 + ww / 2), y, zz, ww, hh, 1), { iUv: emPe(Math.floor(r() * 16)), iForca: [1.5, 1] }]); peca(xf - l * (0.35 + ww / 2), y, zz - 0.13, ww + 0.08, hh + 0.08, 0.22, cor(0x24262a), 0.4, 0.5); for (const q of [0.35, -0.35]) peca(xf - l * 0.2, y + hh * q, zz - 0.12, 0.5, 0.06, 0.06, escuro, 0.6, 0.5); } // letreiro em pé, virado para quem vem
+          if (h < 40 && r() < 0.30) { const i = Math.floor(r() * 5), ww = 12, y = y0 + h + 4.2, zz = zc + entre(-2, 2), xx = xf + l * 6; o.push(['letreiro', M4(xx, y, zz, ww, ww / 4, 1, l * -0.32), { iUv: painel(i), iForca: [1.2, 1] }]); peca(xx, y, zz - 0.2, ww + 0.3, ww / 4 + 0.3, 0.2, preto, 0.3, 0.5, 0, l * -0.32); for (const q of [-4, 0, 4]) peca(xx + q, y0 + h + 1.2, zz - 0.3, 0.16, 3.2, 0.16, escuro, 0.6, 0.5); }
+        }
+        z += w;
+      }
+    };
+    // os prédios do quarteirão do meio: baixos, com lojas dos dois lados. x + 1000: já está no lugar certo, não acompanha a largura
+    const fileiraDaIlha = (de, ate, meia) => {
+      let s = de; while (s < ate - 9) {
+        const w = Math.min(entre(13, 21), ate - s), h = Math.round(entre(5, 26) / ANDAR) * ANDAR + 5.8, d = 2 * meia, zc = -(s + w / 2 - S0), est = estilo(), sem = [r(), (est + 0.02 + r() * 0.96) / 4, r(), r()]; predio(1000, 0, zc, d, h, w - 0.5, sem);
+        peca(1000, h + 0.3, zc, d + 0.3, 0.7, w - 0.2, concreto, 0, 0.8); peca(1000 + entre(-2, 2), h + 1.6, zc + entre(-3, 3), 3.4, 2.6, 3.6, concreto, 0, 0.8); for (const l of [1, -1]) fachada(-l, 1000 + l * meia, 0, zc, w - 0.5, h, est, sem);
+        s += w;
+      }
+    };
+    if (comBox) { fileira(1, 15.2, 14, 25, 22, 46, true, 0.01, C / 2 - 24); oficina(peca, o, zBox, cor); fileira(1, 15.2, 14, 25, 22, 46, true, C / 2 + 24, C - 0.01); } else fileira(1, 15.2, 14, 25, centro ? 26 : 20, centro ? 82 : 46, true); fileira(1, 44, 22, 34, 45, centro ? 130 : 88, false);
+    if (comPonte) fileira(1, 92, 26, 40, 24, 74, false); // mais uma fila, que só se vê de cima da ponte
+    if (centro) { fileira(-1, 15.2, 14, 25, 24, 74, true); fileira(-1, 44, 24, 30, 50, 120, false); } else {
+      // ---- a praia: quiosques, bancos do calçadão, guarda-sóis, coqueiros na areia e barcos ----
+      const solo = (x, z) => chao(x, S0 - z), livre = (z, folga = 6) => !noCanal(z, folga) && !plateia(S0 - z, 10) && H(z) < 0.3;
+      for (const z of [-36, -108]) if ([-5, 0, 5].every((d) => livre(z + d))) o.push(['quiosque', M4(-17.9, 0.12, z), { iCor: PANOS[Math.floor(r() * PANOS.length)] }]);
+      for (let k = 0; k < 8; k++) { const z = -k * 18 - 18; if (r() < 0.7 && !noCanal(z, 4) && !plateia(S0 - z, 4)) o.push(['banco', M4(-13.5, 0.18 + H(z), z, 1, 1, 1, k % 2 ? Math.PI : 0), { iCor: [1, 1, 1] }]); }
+      for (let g = 0; g < 4; g++) { const x0 = entre(-36, -25), z0 = -entre(8, 136), c0 = PANOS[Math.floor(r() * PANOS.length)]; for (let k = 0; k < 5; k++) { const x = x0 + entre(-5, 5), z = z0 + entre(-9, 9), c = r() < 0.5 ? c0 : PANOS[Math.floor(r() * PANOS.length)]; if (z > -2 || z < -C + 2 || !livre(z, 5)) continue; o.push(['guardasol', M4(x, solo(x, z) - 0.02, z, 1, 1, 1, entre(-0.5, 0.5) + (r() < 0.3 ? Math.PI : 0)), { iCor: c }]); } }
+      for (let k = 0; k < 3; k++) { const x = -entre(18.5, 24), z = -entre(6, 138); if (livre(z, 9) && Math.abs(z + 36) > 8 && Math.abs(z + 108) > 8) palmeira(x, solo(x, z) - 0.1, z, entre(0.8, 1.05)); }
+      { const x = -entre(64, 92), z = -entre(20, 120); if (r() < 0.6) o.push(['barco', M4(x, MAR, z, 1.2, 1.2, 1.2, entre(0, 6.3)), { iCor: PANOS[Math.floor(r() * PANOS.length)] }]); }
+    }
+    if (comPonte) for (const [x, d] of [[25, -11], [42, 9], [-25, 8], [66, -8]]) if (!(x < 0 && centro)) o.push(['barco', M4(x + entre(-3, 3), MAR, -C / 2 + d, 1, 1, 1, (r() < 0.5 ? Math.PI : 0) + entre(-0.15, 0.15)), { iCor: PANOS[Math.floor(r() * PANOS.length)] }]); // amarrados no canal
     enfeitar(P, n, o, r, { peca, H, comBox, obras });
-    if (P.corrida) naCorrida(P, n, o, r, peca, pista, arvore);
+    if (P.corrida) naCorrida(P, n, o, r, peca, pista, arvore, fileiraDaIlha);
     // pórtico com placas de estrada
     if (!P.corrida && ((n % 5) + 5) % 5 === 2 && !comPonte && !comBox && H(-82) < 0.05) { const z = -82; for (const x of [-9.1, 9.1]) peca(x, 3.5, z, 0.34, 7, 0.34, aco, 0.8, 0.45); peca(0, 6.9, z, 18.6, 0.3, 0.3, aco, 0.8, 0.45); peca(0, 6.0, z, 18.6, 0.14, 0.14, aco, 0.8, 0.45); [[-3.9, 6], [3.9, 7]].forEach(([x, i]) => { o.push(['letreiro', M4(x, 6.6, z + 0.35, 7.0, 1.75, 1), { iUv: painel(i), iForca: [0.85, 0] }]); peca(x, 6.6, z + 0.24, 7.1, 1.85, 0.1, preto, 0.3, 0.5); }); }
     this.cache.set(n, o); return o;
   }
 }
 
-/** Onde há mureta com alambrado: pedaços de 72 m, em lados e lugares alternados, e sempre na frente das arquibancadas. */
-function tela(P, l, s) { const k = Math.floor(s / 72), m = ((k % 12) + 12) % 12; return (l < 0 ? [1, 2, 5, 8, 11] : [0, 4, 5, 7, 10]).includes(m) || arquibancadas(P, bairro).some((q) => q.l === l && s > q.a - 14 && s < q.b + 14); }
-
-/** Ambiente (reflexo geral nas latarias): o céu, o campo e as lâmpadas dos postes. sol: 1 no pôr do sol, 0 à noite. */
+/** Ambiente (reflexo geral nas latarias): o céu, o chão claro da cidade e as luzes dela. sol: 1 no pôr do sol, 0 à noite. */
 export function ambiente(renderer, sol = 0) {
-  const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ uniforms: { k: { value: sol }, S: U.uSolW }, side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: GLSL_TARDE + 'varying vec3 d; uniform float k; uniform vec3 S; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(vec3(.05,.07,.12),vec3(.012,.02,.05),smoothstep(0.,.7,y)); c+=vec3(.8,.30,.10)*exp(-max(y,0.)*9.)*exp(-pow(atan(n.x,-n.z),2.)*1.4)*.55; c+=vec3(.32,.17,.08)*exp(-abs(y)*6.)*.5; if(y<0.) c=mix(c,vec3(.018,.019,.024),smoothstep(0.,-.1,y)); float m=max(dot(n,S),0.),yy=max(y,0.); vec3 p=tarde(n,S)+vec3(3.4,1.75,.62)*pow(m,34.); { float nn=sin(n.x*7.+n.z*4.)*sin(n.z*9.-n.y*11.); p=mix(p,vec3(1.35,.86,.66),smoothstep(.15,.7,nn)*.45*smoothstep(.05,.3,yy)); } if(y<0.) p=mix(p,vec3(.105,.100,.052),smoothstep(0.,-.12,y)); c=mix(c,p,k); gl_FragColor=vec4(c,1.); }' })));
+  const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ uniforms: { k: { value: sol }, S: U.uSolW }, side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: GLSL_TARDE + 'varying vec3 d; uniform float k; uniform vec3 S; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(vec3(.05,.07,.12),vec3(.012,.02,.05),smoothstep(0.,.7,y)); c+=vec3(.8,.30,.10)*exp(-max(y,0.)*9.)*exp(-pow(atan(n.x,-n.z),2.)*1.4)*.55; c+=vec3(.32,.17,.08)*exp(-abs(y)*6.)*.5; if(y<0.) c=mix(c,vec3(.018,.019,.024),smoothstep(0.,-.1,y)); float m=max(dot(n,S),0.),yy=max(y,0.); vec3 p=tarde(n,S)+vec3(3.4,1.75,.62)*pow(m,34.); { float nn=sin(n.x*7.+n.z*4.)*sin(n.z*9.-n.y*11.); p=mix(p,vec3(1.35,.86,.66),smoothstep(.15,.7,nn)*.45*smoothstep(.05,.3,yy)); } if(y<0.) p=mix(p,vec3(.115,.100,.085),smoothstep(0.,-.12,y)); c=mix(c,p,k); gl_FragColor=vec4(c,1.); }' })));
   const lz = (x, y, z, w, h, d, c, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i * (1 - 0.8 * sol)) })); m.position.set(x, y, z); s.add(m); };
   for (let k = -4; k <= 4; k++) { lz(k % 2 ? 7 : -7, 9, k * 9, 1.6, 0.3, 0.9, 0xffa050, 22); }
   const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, 0.015).texture; g.dispose(); return t;

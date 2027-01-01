@@ -49,7 +49,7 @@ async function comecar() {
   $('giro-titulo').innerHTML = Array.from({ length: 40 }, (_, i) => `<path d="M${i * 8 + 1.6} 0H${i * 8 + 8}L${i * 8 + 6.4} 12H${i * 8}Z" fill="${i > 34 ? '#ff3b2f' : i > 27 ? '#ffffff30' : '#f5f6f7'}"/>`).join('');
   const b = $('btn-fugir'); await Promise.all([600, 800, 900].map((p) => document.fonts.load(`${p} 30px Overpass`, 'AÇÃO').catch(() => 0)));
   const vemOsCarros = carregarModelos(), efeitosProntos = R.preparar();
-  const T = await carregarTexturas(['asfalto', 'parede', 'areia', 'grama', 'folhas', 'arvores'], (k) => { b.textContent = `Carregando ${Math.round(k * 100)}%`; });
+  const T = await carregarTexturas(['asfalto', 'parede', 'areia', 'pedra', 'grama', 'folhas', 'arvores', 'palmeira', 'interiores*'], (k) => { b.textContent = `Carregando ${Math.round(k * 100)}%`; });
   AMB.forEach((a) => { a.t = ambiente(R.r, a.k); }); mundo = new Mundo(cena, T); F = { ...criarFrotas(await vemOsCarros, PINTURA, VIDRO_ESCURO), ...frotasDaCorrida() }; arsenal = new Arsenal(cena); for (const k in F) cena.add(F[k].mesh, ...(F[k].partes || []).map((f) => f.mesh)); R.sombras = new Sombras(F, mundo);
   part = new Particulas(cena); chuva = new Chuva(cena); clarao = new Clarao(cena); contato = new SombraDeContato(cena, NSOMBRA); ex = new Explosoes(cena, F, part, clarao); marcas = new Marcas(cena); bandeiras = fazerBandeiras();
   aplicarPreferencias(); cenaDoMenu(); ajustar(); await efeitosProntos; aquecer(); requestAnimationFrame(quadro);
@@ -238,7 +238,7 @@ function passarFita(dt) {
 const AMB = [0, 0.12, 0.34, 0.65, 1].map((k) => ({ k })), luzDoCeu = (k) => mix(0.05, 0.34, k), corPoste = new THREE.Color(1, 0.6, 0.29);
 function clima(dt) {
   const sol = solEm(j.vitrine ? 0 : j.t, salvo.ceu); U.uSol.value = sol; mundo.hemi.intensity = 0.80 * sol * (1 - 0.4 * j.chuva); U.uSolC.value.set(1, 0.74, 0.48).multiplyScalar(SOL_FORCA * sol * (1 - 0.92 * j.chuva)); U.uChuva.value = j.chuva; U.uMolhado.value = 0.2 + 0.8 * j.molhado;
-  const alvo = bairro(Math.floor(j.s / PISTA.trecho)) === 'campo' ? [1, 0.60, 0.29] : [1, 0.72, 0.46], q = Math.min(1, dt * 1.4), acesos = suave(limitar((0.82 - sol) / 0.42, 0, 1)); corPoste.setRGB(mix(corPoste.r, alvo[0], q), mix(corPoste.g, alvo[1], q), mix(corPoste.b, alvo[2], q)); U.uPoste.value.copy(corPoste).multiplyScalar(acesos); // os postes acendem quando escurece
+  const alvo = bairro(Math.floor(j.s / PISTA.trecho)) === 'orla' ? [1, 0.60, 0.29] : [1, 0.72, 0.46], q = Math.min(1, dt * 1.4), acesos = suave(limitar((0.82 - sol) / 0.42, 0, 1)); corPoste.setRGB(mix(corPoste.r, alvo[0], q), mix(corPoste.g, alvo[1], q), mix(corPoste.b, alvo[2], q)); U.uPoste.value.copy(corPoste).multiplyScalar(acesos); // os postes acendem quando escurece
   const l = luzDoCeu(sol), a = AMB.reduce((p, n) => (Math.abs(Math.log(l / luzDoCeu(n.k))) < Math.abs(Math.log(l / luzDoCeu(p.k))) ? n : p)); if (cena.environment !== a.t) cena.environment = a.t; cena.environmentIntensity = (l / luzDoCeu(a.k)) * (1 - 0.35 * j.chuva * sol);
 }
 const SOL_FORCA = 5.6;

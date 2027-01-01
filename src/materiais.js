@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { POSTE, LUZ_POSTE } from './luzes.js';
 import { GLSL_PONTE, TABELA } from './pista.js';
-import { ACOSTAMENTO, TRILHO, BARREIRA, BOX } from './config.js';
+import { ACOSTAMENTO, TRILHO, BARREIRA, BOX, PISTA } from './config.js';
 
 export const NPL = 8;    // luzes pontuais (lanterna, nitro, sirenes, bloqueio e as 2 das explosões)
 export const NFAROL = 3; // feixes (farol do jogador, das viaturas) e o holofote do helicóptero
@@ -27,7 +27,8 @@ export const U = {
   uLarg: { value: new THREE.Vector4(0, 7, 3.5, 2) }, uIlhaZ: { value: v4(2) }, uCurvaI: { value: new THREE.Vector2(0, 0) }, // as ruas da corrida: largura, quarteirões do meio e a tabela das curvas
   uCurva: { value: (() => { const t = new THREE.DataTexture(new Float32Array(TABELA.n * 4), TABELA.n, 1, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })() },
   uGiro: { value: 0 }, uFaixas: { value: new THREE.Vector2(1e5, 1e5) }, // para onde a rua aponta agora; o z das faixas quadriculadas da largada e da chegada
-  uLugar: { value: new THREE.Vector3(0, 0, 1e5) }, // bloco do acostamento e trecho do campo no zero da cena; meio do box
+  uLugar: { value: new THREE.Vector3(0, 0, 1e5) }, // bloco do acostamento e trecho da cidade no zero da cena; meio do box
+  uPredios: { value: null },                     // altura dos prédios de cada lado, metro a metro: diz onde o sol chega e o que os vidros refletem
   uTrilho: { value: Array.from({ length: TRILHO.tiras }, () => 0) }, // borracha (+) e pedrisco (-) em cada tira da rua
   uAmasso: { value: v3(BARREIRA.max) },          // batidas na barreira: z, lado e fundura
   uChuva: { value: 0 }, uMolhado: { value: 1 },                        // 0: asfalto seco; 1: encharcado
@@ -53,11 +54,22 @@ export const U = {
 /** O que um shader próprio precisa para acompanhar as curvas: junte aos uniforms e use GLSL_PONTE e curvar(). */
 export const CURVO = Object.fromEntries(['uPonteZ', 'uLarg', 'uIlhaZ', 'uCurva', 'uCurvaI'].map((k) => [k, U[k]]));
 
-// Onde fica cada coisa na rua: acostamento (0 zebra, 1 grama, 2 brita), e o sol, que chega em todo lugar porque o campo é aberto.
+/** Quantos metros de prédios cabem em uPredios (7 trechos) e a maior altura guardada. Uma linha: R e G, a fileira da frente (esquerda e direita); B e A, a de trás. */
+export const PREDIOS = { comp: 7 * PISTA.trecho, alto: 160 };
+// Onde fica cada coisa na rua: acostamento (0 zebra, 1 grama, 2 brita), praia ou centro, e se o sol chega. O sol está baixo: um raio sai
+// do ponto na direção dele e vê se passa por cima dos prédios. Assim a sombra deles cruza a rua e sobe pela fachada do outro lado.
 export const GLSL_LUGAR = /* glsl */`
-uniform vec3 uLugar, uSolD, uSolC; uniform float uSol, uSolN; uniform mat4 uSolM;
+uniform vec3 uLugar, uSolD, uSolC; uniform float uSol, uSolN; uniform mat4 uSolM; uniform sampler2D uPredios;
 const int ACOST[${ACOSTAMENTO.desenho.length}] = int[${ACOSTAMENTO.desenho.length}](${[...ACOSTAMENTO.desenho].map((c) => 'zgb'.indexOf(c)).join(',')});
 int acostamento(float z){ if (alturaRua(z)>.02 || abs(z-uLugar.z)<${(BOX.meio + 12).toFixed(1)}) return 0; return ACOST[int(mod(floor(-z/${ACOSTAMENTO.bloco.toFixed(1)})+uLugar.x,${ACOSTAMENTO.desenho.length}.)+.5)]; }
+bool naOrla(float z){ return mod(-z/${PISTA.trecho.toFixed(1)}+uLugar.y,12.)<7.; }
+vec4 predios(float z){ return texture2D(uPredios,vec2((${PISTA.trecho.toFixed(1)}-z)/${PREDIOS.comp.toFixed(1)},.5))*${PREDIOS.alto.toFixed(1)}; }
+float solAqui(vec3 p){
+  float l=uSolD.x<0.?-1.:1., q=max(abs(uSolD.x),.06), d=15.2+largo(p.z)-p.x*l, v=1.; vec2 k=vec2(uSolD.y,uSolD.z)/q;
+  if (d>.5) { vec4 a=predios(p.z+k.y*d); float h=l<0.?a.r:a.g; if (h>.5) { float m=.35+d*.022; v=smoothstep(-m,m,p.y+k.x*d-h); } }
+  float e=d+31.; if (e>.5) { vec4 a=predios(p.z+k.y*e); float h=l<0.?a.b:a.a; if (h>.5) { float m=.4+e*.022; v=min(v,smoothstep(-m,m,p.y+k.x*e-h)); } }
+  return v;
+}
 `;
 /** A barreira amassada: empurra para fora os pontos perto de cada batida. m: onde o ponto está na cena; ex: tamanho do eixo x da cópia. */
 export const GLSL_AMASSO = /* glsl */`uniform vec3 uAmasso[${BARREIRA.max}];
@@ -103,26 +115,30 @@ vec3 tarde(vec3 d, vec3 s){
   vec3 c=mix(alto,meio,exp(-y*7.5)); c=mix(c,chao,exp(-y*11.)*.92); return c+vec3(1.9,.98,.26)*pow(m,30.)*.42*exp(-y*3.2);
 }`;
 
-/** O que a lataria e os vidros refletem em volta: asfalto, zebra, grama, guard-rail, árvores e morros, no lugar certo da pista. Por isso
- *  o reflexo corre pela pintura quando o carro anda. É uma conta só, sem desenhar a cena outra vez.
+/** O que a lataria e os vidros refletem em volta: asfalto, zebra, calçadão, guard-rail, prédios de um lado e, na praia, areia, mar e
+ *  coqueiros, no lugar certo da rua. Por isso o reflexo corre pela pintura quando o carro anda. É uma conta só, sem desenhar a cena outra vez.
  *  p: o ponto do carro; r: para onde o reflexo aponta; borra: 0 no verniz (nítido) e 1 na tinta metálica (macio). alfa: quanto disso tapa o céu. */
 export const GLSL_ESPELHO = /* glsl */`
 vec4 ruaNoEspelho(vec3 p, vec3 r, float borra){
   float lado=r.x<0.?-1.:1., rx=max(abs(r.x),1e-3), px=p.x*lado, L=largo(p.z), foge=length(fwidth(r))+borra*.22;
   vec3 longe=mix(vec3(.050,.040,.050),tarde(normalize(vec3(r.x,.03,r.z)),uSolD),uSol), luzSol=uSolC*max(0.,-uSolD.x*lado)*.13, cor; float cobre=0.;
-  // para baixo: asfalto, zebra e o campo
+  // para baixo: asfalto, zebra, canteiro, calçada e, na praia, a areia
   float ch=smoothstep(foge*.5+.004,-foge*.5-.004,r.y); if (ch>0.) {
-    float t=p.y/max(-r.y,.012), x=px+rx*t, z=p.z+r.z*t, w=foge*t+.02; vec3 rua=vec3(.034,.033,.036)*(.35+1.5*uSol)+uPoste*.030;
-    float zeb=smoothstep(7.15+L-w,7.15+L+w,x)*smoothstep(7.75+L+w,7.75+L-w,x), li=smoothstep(-w,w,sin(z*3.1416))*(1.-smoothstep(.6,1.6,w))+.5*smoothstep(.6,1.6,w), cam=smoothstep(8.6+L-w,8.6+L+w,x);
-    vec3 fora=mix(vec3(.105,.120,.040),vec3(.19,.17,.075),texture2D(uRuido,vec2(x*lado,z)/24.).g)*(.10+.95*uSol)+uPoste*.05; rua=mix(rua,fora,cam); rua=mix(rua,mix(vec3(.42,.035,.03),vec3(.55,.50,.46),li)*(.12+uSol)+uPoste*.08,zeb);
+    float t=p.y/max(-r.y,.012), x=px+rx*t, z=p.z+r.z*t, w=foge*t+.02, praia=lado<0.&&naOrla(z)?1.:0.; vec3 rua=vec3(.034,.033,.036)*(.35+1.5*uSol)+uPoste*.030;
+    float zeb=smoothstep(7.15+L-w,7.15+L+w,x)*smoothstep(7.75+L+w,7.75+L-w,x), li=smoothstep(-w,w,sin(z*3.1416))*(1.-smoothstep(.6,1.6,w))+.5*smoothstep(.6,1.6,w), ver=smoothstep(8.8+L-w,8.8+L+w,x), cal=smoothstep(10.6+L-w,10.6+L+w,x), are=praia*smoothstep(15.2+L-w,15.2+L+w,x);
+    vec3 fora=mix(mix(vec3(.105,.120,.040),vec3(.34,.31,.27),cal),vec3(.50,.42,.30),are)*(.10+.85*uSol)+uPoste*.05; rua=mix(rua,fora,ver); rua=mix(rua,mix(vec3(.42,.035,.03),vec3(.55,.50,.46),li)*(.12+uSol)+uPoste*.08,zeb);
     cor=mix(rua,longe,1.-exp(-t*t*2.5e-5-t*.002)); cobre=1.; }
-  // para cima: morros no horizonte, a fila de árvores e o guard-rail
+  // para cima: a fachada dos prédios, com janelas; onde não há prédio, os coqueiros contra o céu; e o guard-rail
   if (ch<1.) { vec3 c2=vec3(0.); float a2=0.;
-    { float mo=.050+.022*sin(r.z*7.+lado)+.012*sin(r.z*17.), m=smoothstep(mo+foge*.5+.004,mo-foge*.5-.004,r.y); c2=mix(vec3(.030,.034,.040),mix(longe,vec3(.30,.31,.24),.55)*.78,uSol); a2=m; }
-    { float D=23.+L-px, t=D/rx, y=p.y+r.y*t, z=p.z+r.z*t, w=foge*t+.05, ce=floor(z/8.5), nit=1.-smoothstep(1.5,5.,w), cp=0., tr=0.; for (int k=-1;k<2;k++) { float c=ce+float(k), a=h11(c*1.37+lado*31.+7.); if (a<.30) continue; float hh=4.6+3.2*fract(a*7.1), zc=(c+.5+.5*(fract(a*13.7)-.5))*8.5; vec2 q=vec2(z-zc,(y-hh)*(.80+.35*fract(a*3.3))); float e=length(q)-2.9*(.75+.5*fract(a*23.))+(texture2D(uRuido,vec2(z,y)/9.).g-.5)*2.4*nit; cp=max(cp,smoothstep(.35+w,-.35-w,e)); tr=max(tr,smoothstep(.16+w,.16-w,abs(z-zc))*step(y,hh)*min(1.,.32/w)); }
-      vec3 vd=mix(vec3(.055,.040,.028),mix(vec3(.030,.044,.016),vec3(.115,.120,.040),smoothstep(3.,8.5,y)),cp)*(.10+.95*uSol)+luzSol*.10*cp; float a=max(cp,tr)*exp(-t*.004); vd=mix(vd,longe,1.-exp(-t*t*1.6e-5)); c2=mix(c2,vd,a); a2=max(a2,a); }
+    { float mo=.040+.018*sin(r.z*7.+lado)+.010*sin(r.z*17.), m=smoothstep(mo+foge*.5+.004,mo-foge*.5-.004,r.y); c2=mix(vec3(.030,.034,.040),mix(longe,vec3(.30,.31,.28),.55)*.78,uSol); a2=m; }
+    float D=15.2+L-px, t=D/rx, y=p.y+r.y*t, z=p.z+r.z*t, w=foge*t+.05; vec4 pr=predios(clamp(z,-860.,140.)); float h=lado<0.?pr.r:pr.g, topo=h>.5?smoothstep(h+w,h-w,y):0.;
+    if (topo>0.) { float cel=floor(z/19.+lado*5.), nit=1.-smoothstep(.55,1.7,w); vec2 g=vec2(z/3.3,(y-4.6)/3.1), q=fract(g), e=vec2(w)/vec2(3.3,3.1); vec3 s=h23(floor(g)+lado*31.);
+      float jan=smoothstep(.20-e.x,.20+e.x,q.x)*smoothstep(.80+e.x,.80-e.x,q.x)*smoothstep(.24-e.y,.24+e.y,q.y)*smoothstep(.82+e.y,.82-e.y,q.y); jan=mix(.34,jan,nit)*step(4.6,y);
+      vec3 par=mix(vec3(.40,.36,.31),vec3(.52,.49,.44),h11(cel))*(vec3(.40,.38,.44)*uSol+luzSol*solAqui(vec3(lado*(15.1+L),y,z))+.05)+uPoste*.035*exp(-max(y-4.,0.)*.09), jl=mix(mix(vec3(.05,.045,.05),vec3(1.05,.68,.38)*step(s.x,.42),1.-uSol),vec3(.12,.14,.18),uSol); vec3 f=mix(par,jl,jan); float loja=smoothstep(3.6+w,3.6-w,y); f=mix(f,mix(vec3(.9,.66,.42),vec3(.30,.27,.24),uSol)*mix(.7,step(.34,h11(floor(z/5.6)+lado*9.)),nit),loja*.8);
+      c2=mix(c2,f,topo); a2=max(a2,topo); }
+    { float tp=(9.9+L-px)/rx, yp=p.y+r.y*tp, zp=p.z+r.z*tp, wp=foge*tp+.05, d=abs(fract(zp/18.)-.5)*18., tr=smoothstep(.15+wp,.15-wp,d)*step(yp,8.)*min(1.,.30/wp), co=smoothstep(2.7+wp,1.0,length(vec2(d,(yp-8.3)*1.7))+(texture2D(uRuido,vec2(zp,yp)/4.).g-.5)*1.6)*.85; vec3 vd=mix(vec3(.12,.10,.08),vec3(.060,.080,.030),co)*(.12+.95*uSol)+luzSol*.06; float a=max(tr,co); c2=mix(c2,vd,a); a2=max(a2,a); }
     { float tm=(8.5+L-px)/rx, ym=p.y+r.y*tm, wm=foge*tm+.02, m=smoothstep(.42-wm,.42+wm,ym)*smoothstep(1.16+wm,1.16-wm,ym), sm=.5+.5*cos((ym-.62)*20.3); c2=mix(c2,(vec3(.30,.29,.28)*(.1+uSol)+luzSol*.5)*mix(.8,mix(.45,1.15,sm),1.-smoothstep(.04,.2,wm))+uPoste*.10,m); a2=max(a2,m); }
-    cor=mix(c2,cor,ch); cobre=mix(a2,1.,ch); }
+    { float nev=1.-exp(-t*t*7.0e-6-t*.0010); c2=mix(c2,longe,nev*topo); } cor=mix(c2,cor,ch); cobre=mix(a2,1.,ch); }
   return vec4(cor,cobre);
 }
 `;
@@ -183,7 +199,7 @@ const LUZES = /* glsl */`
 {
   IncidentLight lz; lz.visible = true; float nS = uMapaC.w; vec3 pS = pos_ + inverseTransformDirection(nonPerturbedNormal, viewMatrix)*.05;
   #define ACENDE(LV, COR) { lz.direction = normalize((viewMatrix*vec4(LV,0.)).xyz); lz.color = COR; RE_Direct(lz, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
-  if (uSol>.01) { float a = dot(uSolD, inverseTransformDirection(nonPerturbedNormal, viewMatrix)) > -.1 ? 1. : 0.; if (a>.01) { a *= SOMBRA_LOCAL(uSolD)*mix(1.,sombraRua,.6); if (nS>.5) a *= sombraSol(pS, nS); ACENDE(uSolD, uSolC*a) } }
+  if (uSol>.01) { float a = dot(uSolD, inverseTransformDirection(nonPerturbedNormal, viewMatrix)) > -.1 ? solAqui(pos_) : 0.; if (a>.01) { a *= SOMBRA_LOCAL(uSolD)*mix(1.,sombraRua,.6); if (nS>.5) a *= sombraSol(pS, nS); ACENDE(uSolD, uSolC*a) } }
   if (uPoste.r>.02) for (int l=0; l<2; l++) {
     float lado = l==0 ? 1. : -1., desl = l==0 ? 0. : ${(POSTE.passo / 2).toFixed(1)};
     float k = floor((pos_.z-desl)/${POSTE.passo.toFixed(1)});
@@ -278,10 +294,10 @@ export function criarRuido(sorte, N = 256) {
 
 export function carregarTexturas(nomes, progresso) {
   const car = new THREE.TextureLoader(); let feitas = 0;
-  const total = nomes.length * 2, T = {};
+  const so = (n) => n.endsWith('*'), total = nomes.reduce((a, n) => a + (so(n) ? 1 : 2), 0), T = {}; // com * no fim: só a cor, sem relevo
   const uma = (arq, cor) => car.loadAsync(`./texturas/${arq}.jpg`).then((t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = cor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     progresso?.(++feitas / total); return t;
   });
-  return Promise.all(nomes.flatMap((n) => [uma(`${n}-cor`, true).then((t) => { T[`${n}Cor`] = t; }), uma(`${n}-relevo`, false).then((t) => { T[`${n}Rel`] = t; })])).then(() => T);
+  return Promise.all(nomes.flatMap((q) => { const n = q.replace('*', ''); return [uma(`${n}-cor`, n !== 'pedra').then((t) => { T[`${n}Cor`] = t; }), ...(so(q) ? [] : [uma(`${n}-relevo`, false).then((t) => { T[`${n}Rel`] = t; })])]; })).then(() => T); // em pedra-cor não há cor, e sim contas
 }
